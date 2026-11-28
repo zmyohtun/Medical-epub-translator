@@ -271,6 +271,14 @@
       </div>
 
       <div style="margin-top:10px;">
+        <label for="targetLanguage">Target Language (ဘာသာပြန်မည့် ဘာသာစကား)</label>
+        <select id="targetLanguage">
+          <option value="my">🇲🇲 Myanmar (မြန်မာ)</option>
+          <option value="hi">🇮🇳 Hindi (हिन्दी)</option>
+        </select>
+      </div>
+
+      <div style="margin-top:10px;">
         <label for="proofModelName">Selective Proofread Model (Polishing Flagged Paragraphs)</label>
         <select id="proofModelName">
           <option value="google/gemini-4-neon">Google: Gemini 4 Neon ($1.50/$7.50)</option>
@@ -328,6 +336,7 @@
         provider: document.getElementById("provider").value,
         modelName: document.getElementById("modelName").value,
         proofModelName: document.getElementById("proofModelName").value,
+        targetLanguage: document.getElementById("targetLanguage").value,
         baseUrl: document.getElementById("baseUrl").value,
         apiKey: document.getElementById("apiKey").value,
         bilingualTerms: document.getElementById("bilingualTerms").checked,
@@ -346,6 +355,7 @@
         if (cfg.provider) document.getElementById("provider").value = cfg.provider;
         if (cfg.modelName) document.getElementById("modelName").value = cfg.modelName;
         if (cfg.proofModelName) document.getElementById("proofModelName").value = cfg.proofModelName;
+        if (cfg.targetLanguage) document.getElementById("targetLanguage").value = cfg.targetLanguage;
         if (cfg.baseUrl !== undefined) document.getElementById("baseUrl").value = cfg.baseUrl;
         if (cfg.apiKey !== undefined) document.getElementById("apiKey").value = cfg.apiKey;
         if (cfg.bilingualTerms !== undefined) document.getElementById("bilingualTerms").checked = cfg.bilingualTerms;
@@ -462,6 +472,7 @@
       fd.append("skip_references", document.getElementById("skipReferences").checked);
       fd.append("selected_chapters", document.getElementById("selectedChapters").value);
       fd.append("custom_notes", document.getElementById("customNotes").value);
+      fd.append("target_language", document.getElementById("targetLanguage").value);
       if (epubInput.files.length) {
         fd.append("file", epubInput.files[0]);
       } else {

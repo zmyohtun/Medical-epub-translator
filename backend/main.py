@@ -254,6 +254,7 @@ async def api_translate_epub(
                 selected_chapters=parsed_chapters,
                 custom_notes=custom_notes,
                 checkpoint_path=checkpoint_path,
+                target_language=target_language,
                 progress_callback=_cb,
             )
             jobs[job_id]["status"] = "completed"

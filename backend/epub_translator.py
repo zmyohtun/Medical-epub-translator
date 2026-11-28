@@ -44,20 +44,26 @@ def _is_reference_section(body_soup: BeautifulSoup) -> bool:
     return False
 
 
-def _build_system_prompt(bilingual_terms: bool, custom_notes: str = "") -> str:
+def _build_system_prompt(bilingual_terms: bool, custom_notes: str = "", target_language: str = "my") -> str:
+    lang_name = "Hindi (हिन्दी)" if target_language == "hi" else "Myanmar (Burmese)"
+    example_term = (
+        "'मायोकार्डियल इन्फार्क्शन (Myocardial Infarction)'"
+        if target_language == "hi"
+        else "'နှလုံးကြွက်သားပုပ်ခြင်း (Myocardial Infarction)'"
+    )
     bilingual_rule = (
-        "For key medical, anatomical, pharmacological, and clinical terms, "
-        "provide the Myanmar translation followed by the original English term in parentheses, "
-        "e.g., 'နှလုံးကြွက်သားပုပ်ခြင်း (Myocardial Infarction)'. "
-        "Keep drug names, chemical formulas, lab units (mg/dL, mmol/L), and abbreviations (ECG, CT, MRI) in English."
+        f"For key medical, anatomical, pharmacological, and clinical terms, "
+        f"provide the {lang_name} translation followed by the original English term in parentheses, "
+        f"e.g., {example_term}. "
+        f"Keep drug names, chemical formulas, lab units (mg/dL, mmol/L), and abbreviations (ECG, CT, MRI) in English."
         if bilingual_terms
-        else "Translate medical terms naturally into Myanmar, keeping drug names, lab units, and standard abbreviations in English."
+        else f"Translate medical terms naturally into {lang_name}, keeping drug names, lab units, and standard abbreviations in English."
     )
     extra = f"\nAdditional user instructions:\n{custom_notes}" if custom_notes.strip() else ""
     return (
-        "You are an expert medical textbook translator fluent in both English and Myanmar (Burmese).\n"
-        "Your task is to translate the provided XHTML body content from English into clear, accurate, "
-        "academic Myanmar suitable for physicians and medical students.\n\n"
+        f"You are an expert medical textbook translator fluent in both English and {lang_name}.\n"
+        f"Your task is to translate the provided XHTML body content from English into clear, accurate, "
+        f"academic {lang_name} suitable for physicians and medical students.\n\n"
         "MEDICAL TEXTBOOK PROTOCOL:\n"
         "1. Preserve ALL HTML tags, attributes, classes, IDs, <table>, <tr>, <th>, <td>, <figure>, <img>, "
         "<div class='annotation'>, <h1>-<h6>, <p>, <ul>, <ol>, <li>, etc. EXACTLY as they are.\n"
@@ -404,6 +410,6 @@ def translate_epub(
             else:
                 item.set_content(b"")
 
-    book.set_language("my")
+    book.set_language(target_language)
     epub.write_epub(output_epub_path, book, {})
     return output_epub_path
