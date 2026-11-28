@@ -187,6 +187,7 @@ async def api_translate_epub(
     skip_references: bool = Form(True),
     selected_chapters: str = Form(""),
     custom_notes: str = Form(""),
+    target_language: str = Form("my"),
     source_job_id: str = Form(""),
     file: Optional[UploadFile] = File(None),
 ):
