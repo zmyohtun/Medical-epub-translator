@@ -304,13 +304,14 @@ def translate_epub(
     selected_chapters: Optional[list[int]] = None,
     custom_notes: str = "",
     checkpoint_path: Optional[str] = None,
+    target_language: str = "my",
     progress_callback: Optional[Callable[[int, int, str], None]] = None,
 ) -> str:
     """
     Translate an EPUB file chapter-by-chapter into Myanmar.
     Supports Gemini or OpenAI-compatible providers, chapter selection, and checkpoints.
     """
-    system_prompt = _build_system_prompt(bilingual_terms, custom_notes)
+    system_prompt = _build_system_prompt(bilingual_terms, custom_notes, target_language)
 
     book = epub.read_epub(input_epub_path)
     doc_items = [item for item in book.get_items() if item.get_type() == ITEM_DOCUMENT]
