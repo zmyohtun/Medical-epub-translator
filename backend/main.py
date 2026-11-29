@@ -44,8 +44,12 @@ async def api_pdf_to_epub(
     pages_per_chapter: int = Form(15),
     engine: str = Form("pymupdf"),
 ):
-    if not file.filename or not (file.filename.lower().endswith(".pdf") or file.filename.lower().endswith(".azw3")):
-        raise HTTPException(status_code=400, detail="Please upload a valid .pdf or .azw3 file.")
+    if not file.filename or not (
+        file.filename.lower().endswith(".pdf")
+        or file.filename.lower().endswith(".azw3")
+        or file.filename.lower().endswith(".epub")
+    ):
+        raise HTTPException(status_code=400, detail="Please upload a valid .pdf, .azw3, or .epub file.")
 
     job_id = str(uuid.uuid4())[:8]
     job_dir = os.path.join(WORK_DIR, job_id)
@@ -53,7 +57,9 @@ async def api_pdf_to_epub(
 
     pdf_path = os.path.join(job_dir, file.filename)
     base_name = os.path.splitext(file.filename)[0]
-    epub_filename = f"{base_name}_structured.epub"
+    is_epub_to_pdf = file.filename.lower().endswith(".epub")
+    out_ext = ".pdf" if is_epub_to_pdf else ".epub"
+    epub_filename = f"{base_name}_converted{out_ext}" if is_epub_to_pdf else f"{base_name}_structured.epub"
     epub_path = os.path.join(job_dir, epub_filename)
 
     with open(pdf_path, "wb") as f:
@@ -77,14 +83,15 @@ async def api_pdf_to_epub(
                 jobs[job_id]["total"] = tot
                 jobs[job_id]["message"] = msg
 
-            if pdf_path.lower().endswith(".azw3"):
+            if pdf_path.lower().endswith(".azw3") or pdf_path.lower().endswith(".epub"):
                 import subprocess
                 ebook_bin = shutil.which("ebook-convert") or "/Applications/calibre.app/Contents/MacOS/ebook-convert"
                 if not os.path.exists(ebook_bin):
-                    raise RuntimeError("Calibre ebook-convert not found for .azw3 conversion.")
-                _cb(1, 2, "Converting AZW3 to EPUB...")
+                    raise RuntimeError("Calibre ebook-convert not found for conversion.")
+                label = "EPUB to PDF" if pdf_path.lower().endswith(".epub") else "AZW3 to EPUB"
+                _cb(1, 2, f"Converting {label}...")
                 subprocess.run([ebook_bin, pdf_path, epub_path], check=True, timeout=180)
-                _cb(2, 2, "AZW3 to EPUB conversion complete!")
+                _cb(2, 2, f"{label} conversion complete!")
             else:
                 convert_pdf_to_epub(
                     pdf_path=pdf_path,
