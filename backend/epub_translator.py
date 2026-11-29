@@ -325,26 +325,35 @@ def translate_epub(
         except Exception:
             completed = {}
 
-    for idx, item in enumerate(doc_items):
-        item_name = item.get_name()
-        if progress_callback:
-            progress_callback(idx + 1, total_chapters, f"Translating {item_name} ({idx + 1}/{total_chapters})...")
+    import threading
+    ckpt_lock = threading.Lock()
+    done_chapters = [0]
 
+    def _process_chapter(idx: int, item):
+        if selected_chapters is not None and idx not in selected_chapters:
+            return
+        item_name = item.get_name()
         if item_name in completed:
             item.set_content(completed[item_name].encode("utf-8"))
-            continue
+            with ckpt_lock:
+                done_chapters[0] += 1
+                if progress_callback:
+                    progress_callback(done_chapters[0], total_chapters, f"Resumed {item_name} ({done_chapters[0]}/{total_chapters})")
+            return
 
         raw_html = item.get_content().decode("utf-8", errors="replace")
         soup = BeautifulSoup(raw_html, "lxml")
         body = soup.body
 
         if not body or not body.get_text(strip=True):
-            continue
+            return
 
         if skip_references and _is_reference_section(body):
-            if progress_callback:
-                progress_callback(idx + 1, total_chapters, f"Skipping References/Index: {item_name}")
-            continue
+            with ckpt_lock:
+                done_chapters[0] += 1
+                if progress_callback:
+                    progress_callback(done_chapters[0], total_chapters, f"Skipping References/Index: {item_name}")
+            return
 
         chunks = _chunk_body_elements(body)
         translated_parts: list[str] = [""] * len(chunks)
@@ -353,7 +362,7 @@ def translate_epub(
             res_text = _call_llm(chunk_html, system_prompt, api_key, model_name, provider, base_url)
             return c_idx, _strip_code_fences(res_text or chunk_html)
 
-        max_workers = min(10, max(1, len(chunks)))
+        max_workers = min(6, max(1, len(chunks)))
         completed_chunks = 0
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
             futures = [pool.submit(_translate_one, i, ch) for i, ch in enumerate(chunks)]
@@ -363,9 +372,9 @@ def translate_epub(
                 completed_chunks += 1
                 if progress_callback:
                     progress_callback(
-                        idx + 1,
+                        done_chapters[0] + 1,
                         total_chapters,
-                        f"Translating {item_name} ({idx + 1}/{total_chapters}) — chunk {completed_chunks}/{len(chunks)}...",
+                        f"Translating {item_name} ({done_chapters[0] + 1}/{total_chapters}) — chunk {completed_chunks}/{len(chunks)}...",
                     )
 
         # Replace body contents with translated HTML
@@ -377,11 +386,17 @@ def translate_epub(
 
         final_html = str(soup)
         item.set_content(final_html.encode("utf-8"))
-        completed[item_name] = final_html
+        with ckpt_lock:
+            done_chapters[0] += 1
+            completed[item_name] = final_html
+            if checkpoint_path:
+                with open(checkpoint_path, "w", encoding="utf-8") as f:
+                    json.dump(completed, f, ensure_ascii=False)
 
-        if checkpoint_path:
-            with open(checkpoint_path, "w", encoding="utf-8") as f:
-                json.dump(completed, f, ensure_ascii=False)
+    with ThreadPoolExecutor(max_workers=2) as chap_pool:
+        chap_futures = [chap_pool.submit(_process_chapter, idx, item) for idx, item in enumerate(doc_items)]
+        for fut in as_completed(chap_futures):
+            fut.result()
 
     def _ensure_toc_uids(nodes, counter=None):
         if counter is None:
