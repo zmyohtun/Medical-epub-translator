@@ -131,6 +131,9 @@ async def api_fix_epub_xhtml(
         with open(input_epub_path, "wb") as f:
             shutil.copyfileobj(file.file, f)
         base_name = os.path.splitext(file.filename)[0]
+    elif local_epub_path.strip() and os.path.exists(local_epub_path.strip()):
+        input_epub_path = local_epub_path.strip()
+        base_name = os.path.splitext(os.path.basename(input_epub_path))[0]
     elif source_job_id and source_job_id in jobs:
         input_epub_path = jobs[source_job_id]["output_path"]
         base_name = os.path.splitext(jobs[source_job_id]["output_file"])[0]
@@ -189,6 +192,7 @@ async def api_translate_epub(
     custom_notes: str = Form(""),
     target_language: str = Form("my"),
     source_job_id: str = Form(""),
+    local_epub_path: str = Form(""),
     file: Optional[UploadFile] = File(None),
 ):
     if not api_key.strip():
@@ -205,6 +209,9 @@ async def api_translate_epub(
         with open(input_epub_path, "wb") as f:
             shutil.copyfileobj(file.file, f)
         base_name = os.path.splitext(file.filename)[0]
+    elif local_epub_path.strip() and os.path.exists(local_epub_path.strip()):
+        input_epub_path = local_epub_path.strip()
+        base_name = os.path.splitext(os.path.basename(input_epub_path))[0]
     elif source_job_id and source_job_id in jobs:
         src = jobs[source_job_id]
         if src.get("status") != "completed" or not os.path.exists(src.get("output_path", "")):
