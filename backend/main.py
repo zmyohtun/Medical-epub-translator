@@ -77,15 +77,24 @@ async def api_pdf_to_epub(
                 jobs[job_id]["total"] = tot
                 jobs[job_id]["message"] = msg
 
-            convert_pdf_to_epub(
-                pdf_path=pdf_path,
-                output_epub_path=epub_path,
-                title=title.strip() or None,
-                author=author.strip() or None,
-                pages_per_chapter=max(1, pages_per_chapter),
-                engine=engine,
-                progress_callback=_cb,
-            )
+            if pdf_path.lower().endswith(".azw3"):
+                import subprocess
+                ebook_bin = shutil.which("ebook-convert") or "/Applications/calibre.app/Contents/MacOS/ebook-convert"
+                if not os.path.exists(ebook_bin):
+                    raise RuntimeError("Calibre ebook-convert not found for .azw3 conversion.")
+                _cb(1, 2, "Converting AZW3 to EPUB...")
+                subprocess.run([ebook_bin, pdf_path, epub_path], check=True, timeout=180)
+                _cb(2, 2, "AZW3 to EPUB conversion complete!")
+            else:
+                convert_pdf_to_epub(
+                    pdf_path=pdf_path,
+                    output_epub_path=epub_path,
+                    title=title.strip() or None,
+                    author=author.strip() or None,
+                    pages_per_chapter=max(1, pages_per_chapter),
+                    engine=engine,
+                    progress_callback=_cb,
+                )
             jobs[job_id]["status"] = "completed"
             jobs[job_id]["message"] = "Structured EPUB created successfully!"
         except Exception as e:
