@@ -44,8 +44,8 @@ async def api_pdf_to_epub(
     pages_per_chapter: int = Form(15),
     engine: str = Form("pymupdf"),
 ):
-    if not file.filename or not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Please upload a valid .pdf file.")
+    if not file.filename or not (file.filename.lower().endswith(".pdf") or file.filename.lower().endswith(".azw3")):
+        raise HTTPException(status_code=400, detail="Please upload a valid .pdf or .azw3 file.")
 
     job_id = str(uuid.uuid4())[:8]
     job_dir = os.path.join(WORK_DIR, job_id)
