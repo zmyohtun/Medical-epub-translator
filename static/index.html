@@ -460,12 +460,16 @@
         return;
       }
       const epubInput = document.getElementById("epubFile");
-      if (!epubInput.files.length && !step1JobId) {
-        alert("Please upload an EPUB file or complete Step 1 first.");
+      const localPath = document.getElementById("localEpubPath").value.trim();
+      if (!epubInput.files.length && !localPath && !step1JobId) {
+        alert("Please upload an EPUB file, enter a Local EPUB Path, or complete Step 1 first.");
         return;
       }
 
       const fd = new FormData();
+      if (localPath && !epubInput.files.length) {
+        fd.append("local_epub_path", localPath);
+      }
       fd.append("api_key", apiKey);
       fd.append("provider", document.getElementById("provider").value);
       fd.append("base_url", document.getElementById("baseUrl").value);
