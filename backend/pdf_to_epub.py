@@ -232,7 +232,7 @@ def _extract_page_html(
 
     clip_rects = []
     for r in fig_rects:
-        expanded = fitz.Rect(r.x0 - 35, r.y0 - 35, r.x1 + 35, r.y1 + 35)
+        expanded = fitz.Rect(r.x0 - 85, r.y0 - 85, r.x1 + 85, r.y1 + 85)
         merged = False
         for i, cr in enumerate(clip_rects):
             if cr.intersects(expanded):
@@ -282,8 +282,10 @@ def _extract_page_html(
         full_text = " ".join(block_text_parts).strip()
         if not full_text:
             continue
-        # Skip running headers/footers (e.g. repeated 'Chapter 1: ...' or page numbers)
+        # Skip running headers/footers and journal download watermarks
         if (b_rect.y1 < 50 or b_rect.y0 > page.rect.height - 45) and len(full_text) < 120:
+            continue
+        if re.match(r"^Downloaded from\s+https?://|^Downloaded from\s+academic\.oup\.com", full_text, re.IGNORECASE):
             continue
         # Skip text blocks already captured inside any Figure-Region Snapshot (except Figure/Table captions)
         if any(b_rect.intersects(cr) for cr in clip_rects) and not re.match(r"^(Figure|Table|Fig\.)\s+\d", full_text, re.IGNORECASE):
