@@ -86,6 +86,8 @@ def selective_proofread_epub(
     batch_size = 15
     batches = [flagged[i:i + batch_size] for i in range(0, len(flagged), batch_size)]
     total_batches = len(batches)
+    if progress_callback:
+        progress_callback(0, total_batches, f"Proofreading {len(flagged)} flagged paragraphs ({total_batches} batches)...")
 
     system_prompt = (
         "You are a senior Myanmar medical editor. Polish the provided draft Myanmar medical textbook paragraphs "
