@@ -408,7 +408,8 @@
               `<a class="download-link" href="/api/download/${jobId}">⬇ Download ${data.output_file}</a>` +
               `<button type="button" class="btn-secondary" style="margin-left:10px;padding:6px 12px;font-size:13px;" onclick="openEditor('${jobId}', '${data.output_file}')">✏️ Edit Chapters</button>` +
               `<button type="button" id="btnProof" class="btn-secondary" style="margin-left:8px;padding:6px 12px;font-size:13px;background:#7c3aed;color:#fff;border:none;" onclick="runSelectiveProofread('${jobId}')">✨ Selective Proofread</button>` +
-              `<button type="button" class="btn-secondary" style="margin-left:8px;padding:6px 12px;font-size:13px;background:#0284c7;color:#fff;border:none;" onclick="openQaModal('${jobId}')">📊 QA Check</button>`;
+              `<button type="button" class="btn-secondary" style="margin-left:8px;padding:6px 12px;font-size:13px;background:#0284c7;color:#fff;border:none;" onclick="openQaModal('${jobId}')">📊 QA Check</button>` +
+              `<button type="button" class="btn-secondary" style="margin-left:8px;padding:6px 12px;font-size:13px;background:#d97706;color:#fff;border:none;" onclick="openCropModal('${jobId}')">✂️ Crop Figures</button>`;
             if (onComplete) onComplete(jobId);
           } else if (data.status === "failed") {
             clearInterval(timer);
@@ -633,6 +634,75 @@
       document.getElementById("qaBody").innerHTML =
         `<table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:#f1f5f9;text-align:left;"><th style="padding:8px 10px;">#</th><th style="padding:8px 10px;">Page / File</th><th style="padding:8px 10px;">Paragraphs</th><th style="padding:8px 10px;">Images</th><th style="padding:8px 10px;">Status</th></tr></thead><tbody>${rows}</tbody></table>`;
     }
+    let cropJobId = null, cropFigs = [], cropImg = new Image(), cropBox = null, isDragging = false;
+    async function openCropModal(jobId) {
+      cropJobId = jobId;
+      document.getElementById("cropModal").style.display = "flex";
+      const res = await fetch(`/api/jobs/${jobId}/figures`);
+      const data = await res.json();
+      cropFigs = data.figures || [];
+      const sel = document.getElementById("cropFigSelect");
+      sel.innerHTML = "";
+      cropFigs.forEach((f, i) => {
+        const opt = document.createElement("option");
+        opt.value = i;
+        opt.textContent = `${f.name} (Page ${f.page_num})`;
+        sel.appendChild(opt);
+      });
+      if (cropFigs.length > 0) loadCropPage();
+    }
+
+    function loadCropPage() {
+      const f = cropFigs[document.getElementById("cropFigSelect").value];
+      if (!f) return;
+      cropBox = null;
+      cropImg.onload = () => {
+        const c = document.getElementById("cropCanvas");
+        c.width = cropImg.width;
+        c.height = cropImg.height;
+        c.getContext("2d").drawImage(cropImg, 0, 0);
+      };
+      cropImg.src = `/api/jobs/${cropJobId}/page-preview/${f.page_num}`;
+    }
+
+    (function initCropCanvas() {
+      const c = document.getElementById("cropCanvas");
+      if (!c) return;
+      const getPos = (e) => {
+        const r = c.getBoundingClientRect();
+        return { x: (e.clientX - r.left) * (c.width / r.width), y: (e.clientY - r.top) * (c.height / r.height) };
+      };
+      c.onmousedown = (e) => { isDragging = true; const p = getPos(e); cropBox = { x0: p.x, y0: p.y, x1: p.x, y1: p.y }; };
+      c.onmousemove = (e) => {
+        if (!isDragging || !cropBox) return;
+        const p = getPos(e); cropBox.x1 = p.x; cropBox.y1 = p.y;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(cropImg, 0, 0);
+        ctx.strokeStyle = "#dc2626"; ctx.lineWidth = 3;
+        ctx.strokeRect(cropBox.x0, cropBox.y0, cropBox.x1 - cropBox.x0, cropBox.y1 - cropBox.y0);
+      };
+      c.onmouseup = () => { isDragging = false; };
+    })();
+
+    async function applyFigureCrop() {
+      if (!cropBox) return alert("Please drag a rectangle on the page first.");
+      const c = document.getElementById("cropCanvas");
+      const f = cropFigs[document.getElementById("cropFigSelect").value];
+      document.getElementById("cropStatus").textContent = "Applying crop...";
+      const res = await fetch(`/api/jobs/${cropJobId}/recrop-figure`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          img_name: f.name,
+          page_num: f.page_num,
+          x0_pct: cropBox.x0 / c.width,
+          y0_pct: cropBox.y0 / c.height,
+          x1_pct: cropBox.x1 / c.width,
+          y1_pct: cropBox.y1 / c.height,
+        })
+      });
+      document.getElementById("cropStatus").textContent = res.ok ? `✅ Cropped & saved ${f.name}!` : "❌ Crop failed.";
+    }
   </script>
 
   <div id="qaModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.65);z-index:9999;align-items:center;justify-content:center;padding:16px;">
@@ -660,6 +730,22 @@
           <button type="button" onclick="saveEditorChapter()" style="background:#0d9488;color:#fff;border:none;padding:8px 16px;border-radius:8px;font-weight:600;cursor:pointer;">💾 Save Chapter</button>
           <a id="edDownloadLink" href="#" style="background:#0284c7;color:#fff;text-decoration:none;padding:8px 16px;border-radius:8px;font-weight:600;">⬇ Download EPUB</a>
         </div>
+      </div>
+    </div>
+  </div>
+  <div id="cropModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.75);z-index:9999;align-items:center;justify-content:center;padding:16px;">
+    <div style="background:#fff;width:100%;max-width:860px;max-height:92vh;border-radius:12px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,0.35);">
+      <div style="padding:12px 18px;background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <strong>✂️ Interactive Figure Cropper (Drag to select area)</strong>
+        <select id="cropFigSelect" onchange="loadCropPage()" style="flex:1;max-width:340px;padding:6px 10px;border-radius:6px;border:none;"></select>
+        <button type="button" onclick="document.getElementById('cropModal').style.display='none'" style="background:#334155;color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;">✕ Close</button>
+      </div>
+      <div style="flex:1;overflow:auto;padding:12px;background:#e2e8f0;text-align:center;">
+        <canvas id="cropCanvas" style="max-width:100%;cursor:crosshair;border:1px solid #94a3b8;background:#fff;"></canvas>
+      </div>
+      <div style="padding:12px 18px;background:#f1f5f9;border-top:1px solid #cbd5e1;display:flex;align-items:center;justify-content:space-between;">
+        <span id="cropStatus" style="font-size:13px;color:#334155;">Click and drag on the page to select the exact figure area.</span>
+        <button type="button" onclick="applyFigureCrop()" style="background:#d97706;color:#fff;border:none;padding:8px 16px;border-radius:8px;font-weight:600;cursor:pointer;">✂️ Apply Crop & Save</button>
       </div>
     </div>
   </div>

@@ -73,6 +73,7 @@ async def api_pdf_to_epub(
         "message": "Starting PDF to EPUB conversion...",
         "output_file": epub_filename,
         "output_path": epub_path,
+        "source_pdf_path": pdf_path,
         "error": None,
     }
 
@@ -486,6 +487,92 @@ def api_job_qa(job_id: str):
         "flagged": flagged,
         "pages": pages,
     }
+
+
+@app.get("/api/jobs/{job_id}/figures")
+def api_list_figures(job_id: str):
+    if job_id not in jobs:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    j = jobs[job_id]
+    if j["status"] != "completed" or not os.path.exists(j["output_path"]):
+        raise HTTPException(status_code=400, detail="EPUB not ready.")
+    import re
+    from ebooklib import epub, ITEM_IMAGE
+
+    book = epub.read_epub(j["output_path"])
+    figs = []
+    for it in book.get_items():
+        if it.get_type() == ITEM_IMAGE:
+            name = it.get_name()
+            m = re.search(r"p(\d+)_fig", name)
+            page_num = int(m.group(1)) if m else 1
+            figs.append({"name": name, "page_num": page_num})
+    return {"figures": figs, "has_pdf": bool(j.get("source_pdf_path") and os.path.exists(j.get("source_pdf_path", "")))}
+
+
+@app.get("/api/jobs/{job_id}/page-preview/{page_num}")
+def api_page_preview(job_id: str, page_num: int):
+    from fastapi.responses import Response
+    import fitz
+
+    if job_id not in jobs:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    pdf_path = jobs[job_id].get("source_pdf_path", "")
+    if not pdf_path or not os.path.exists(pdf_path):
+        raise HTTPException(status_code=404, detail="Source PDF not found.")
+    doc = fitz.open(pdf_path)
+    idx = max(0, min(page_num - 1, len(doc) - 1))
+    pix = doc[idx].get_pixmap(dpi=120)
+    return Response(content=pix.tobytes("png"), media_type="image/png")
+
+
+@app.post("/api/jobs/{job_id}/recrop-figure")
+def api_recrop_figure(job_id: str, payload: dict):
+    import fitz, json
+    from ebooklib import epub, ITEM_DOCUMENT
+
+    if job_id not in jobs:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    j = jobs[job_id]
+    pdf_path = j.get("source_pdf_path", "")
+    if not pdf_path or not os.path.exists(pdf_path):
+        raise HTTPException(status_code=404, detail="Source PDF not found.")
+
+    img_name = payload["img_name"]
+    page_num = int(payload["page_num"])
+    x0_pct = float(payload["x0_pct"])
+    y0_pct = float(payload["y0_pct"])
+    x1_pct = float(payload["x1_pct"])
+    y1_pct = float(payload["y1_pct"])
+
+    doc = fitz.open(pdf_path)
+    page = doc[max(0, min(page_num - 1, len(doc) - 1))]
+    r = page.rect
+    clip = fitz.Rect(
+        r.x0 + min(x0_pct, x1_pct) * r.width,
+        r.y0 + min(y0_pct, y1_pct) * r.height,
+        r.x0 + max(x0_pct, x1_pct) * r.width,
+        r.y0 + max(y0_pct, y1_pct) * r.height,
+    )
+    new_png = page.get_pixmap(clip=clip, dpi=180).tobytes("png")
+
+    book = epub.read_epub(j["output_path"])
+    for it in book.get_items():
+        if it.get_name() == img_name:
+            it.set_content(new_png)
+            break
+
+    # Log user crop preference for future learning
+    pref_path = os.path.join(WORKSPACE_DIR, "crop_preferences.jsonl")
+    with open(pref_path, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"img": img_name, "page": page_num, "box": [x0_pct, y0_pct, x1_pct, y1_pct]}) + "\n")
+
+    for it in book.get_items():
+        c = it.get_content()
+        if c is None or (it.get_type() == ITEM_DOCUMENT and not c.strip()):
+            it.set_content(b"<html><body></body></html>" if it.get_type() == ITEM_DOCUMENT else b"")
+    epub.write_epub(j["output_path"], book, {})
+    return {"status": "cropped", "img_name": img_name}
 
 
 @app.post("/api/selective-proofread")
