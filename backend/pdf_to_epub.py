@@ -213,6 +213,8 @@ def _extract_page_html(
     table_bboxes: list[fitz.Rect] = []
     try:
         tables = page.find_tables()
+        if not tables.tables and re.search(r"\bTABLE\s+\d", page.get_text("text"), re.IGNORECASE):
+            tables = page.find_tables(vertical_strategy="text", horizontal_strategy="lines")
         for tab in tables.tables:
             table_bboxes.append(fitz.Rect(tab.bbox))
             parts.append(_table_to_html(tab.extract()))
@@ -327,7 +329,8 @@ def _extract_page_html(
                 and parts[-1].startswith("<p>")
                 and parts[-1].endswith("</p>")
                 and not re.search(r"[.!?:)\"']</p>$", parts[-1])
-                and not re.match(r"^(Figure|Table|Fig\.|\d+\.)\b", full_text)
+                and not re.match(r"^(Figure|Table|Fig\.|\d+\.)\b", full_text, re.IGNORECASE)
+                and len(re.findall(r"\d+(?:\.\d+)?%", full_text)) < 3
             ):
                 prev_inner = parts[-1][3:-4]
                 if prev_inner.endswith("-"):
