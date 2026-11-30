@@ -337,7 +337,7 @@ def _extract_page_html(
             )
             book.add_item(epub_img)
             parts.append(
-                f'<figure><img src="{img_filename}" alt="Figure p.{page_num}"/></figure>'
+                f'<figure style="margin:0.8em 0;text-align:center;"><img src="{img_filename}" alt="Figure p.{page_num}" style="max-width:100%;height:auto;display:block;margin:0 auto;"/></figure>'
             )
         except Exception:
             pass
