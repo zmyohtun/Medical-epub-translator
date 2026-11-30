@@ -215,9 +215,37 @@ def _extract_page_html(
         tables = page.find_tables()
         if not tables.tables and re.search(r"\bTABLE\s+\d", page.get_text("text"), re.IGNORECASE):
             tables = page.find_tables(vertical_strategy="text", horizontal_strategy="lines")
-        for tab in tables.tables:
-            table_bboxes.append(fitz.Rect(tab.bbox))
-            parts.append(_table_to_html(tab.extract()))
+        for t_idx, tab in enumerate(tables.tables):
+            tr = fitz.Rect(tab.bbox)
+            if tr.width < 80 or tr.height < 40:
+                continue
+            table_bboxes.append(tr)
+            # Snapshot wide/complex tables (>= 4 cols) as crisp 180 DPI PNGs to preserve exact layout
+            if tab.col_count >= 4 or tr.height > tr.width * 1.4:
+                try:
+                    t_clip = fitz.Rect(
+                        max(page.rect.x0, tr.x0 - 12),
+                        max(page.rect.y0, tr.y0 - 12),
+                        min(page.rect.x1, tr.x1 + 12),
+                        min(page.rect.y1, tr.y1 + 12),
+                    )
+                    pix = page.get_pixmap(clip=t_clip, dpi=180)
+                    img_bytes = pix.tobytes("png")
+                    # Auto-rotate 90 degrees if landscape table is printed vertically
+                    if tr.height > tr.width * 1.5:
+                        from PIL import Image
+                        import io
+                        im = Image.open(io.BytesIO(img_bytes)).rotate(-90, expand=True)
+                        buf = io.BytesIO()
+                        im.save(buf, format="PNG")
+                        img_bytes = buf.getvalue()
+                    t_fname = f"images/p{page_num}_tab{t_idx}.png"
+                    book.add_item(epub.EpubItem(uid=f"tab_{page_num}_{t_idx}", file_name=t_fname, media_type="image/png", content=img_bytes))
+                    parts.append(f'<figure style="margin:0.8em 0;text-align:center;page-break-inside:avoid;"><img src="{t_fname}" alt="Table p.{page_num}" style="width:100%;max-width:100%;height:auto;display:block;margin:0 auto;"/></figure>')
+                except Exception:
+                    parts.append(_table_to_html(tab.extract()))
+            else:
+                parts.append(_table_to_html(tab.extract()))
     except Exception:
         pass
 
