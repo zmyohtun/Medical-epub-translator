@@ -563,7 +563,7 @@ def api_recrop_figure(job_id: str, payload: dict):
             break
 
     # Log user crop preference for future learning
-    pref_path = os.path.join(WORKSPACE_DIR, "crop_preferences.jsonl")
+    pref_path = os.path.join(WORK_DIR, "crop_preferences.jsonl")
     with open(pref_path, "a", encoding="utf-8") as f:
         f.write(json.dumps({"img": img_name, "page": page_num, "box": [x0_pct, y0_pct, x1_pct, y1_pct]}) + "\n")
 
