@@ -236,7 +236,7 @@ def _extract_page_html(
         changed = False
         new_clusters = []
         for r in clip_rects:
-            expanded = fitz.Rect(r.x0 - 85, r.y0 - 85, r.x1 + 85, r.y1 + 85)
+            expanded = fitz.Rect(r.x0 - 100, r.y0 - 100, r.x1 + 100, r.y1 + 100)
             merged = False
             for i, cr in enumerate(new_clusters):
                 if cr.intersects(expanded):
@@ -248,7 +248,7 @@ def _extract_page_html(
                 new_clusters.append(r)
         clip_rects = new_clusters
 
-    pad = 40
+    pad = 55
     clip_rects = [
         fitz.Rect(
             max(page.rect.x0, cr.x0 - pad),
