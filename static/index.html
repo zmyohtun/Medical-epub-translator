@@ -634,10 +634,11 @@
       document.getElementById("qaBody").innerHTML =
         `<table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:#f1f5f9;text-align:left;"><th style="padding:8px 10px;">#</th><th style="padding:8px 10px;">Page / File</th><th style="padding:8px 10px;">Paragraphs</th><th style="padding:8px 10px;">Images</th><th style="padding:8px 10px;">Status</th></tr></thead><tbody>${rows}</tbody></table>`;
     }
-    let cropJobId = null, cropFigs = [], cropImg = new Image(), cropBox = null, isDragging = false;
+    let cropJobId = null, cropFigs = [], cropImg = new Image(), cropBox = null, isDragging = false, cropInited = false;
     async function openCropModal(jobId) {
       cropJobId = jobId;
       document.getElementById("cropModal").style.display = "flex";
+      if (!cropInited) { initCropCanvas(); cropInited = true; }
       const res = await fetch(`/api/jobs/${jobId}/figures`);
       const data = await res.json();
       cropFigs = data.figures || [];
@@ -665,7 +666,7 @@
       cropImg.src = `/api/jobs/${cropJobId}/page-preview/${f.page_num}`;
     }
 
-    (function initCropCanvas() {
+    function initCropCanvas() {
       const c = document.getElementById("cropCanvas");
       if (!c) return;
       const getPos = (e) => {
@@ -682,7 +683,7 @@
         ctx.strokeRect(cropBox.x0, cropBox.y0, cropBox.x1 - cropBox.x0, cropBox.y1 - cropBox.y0);
       };
       c.onmouseup = () => { isDragging = false; };
-    })();
+    }
 
     async function applyFigureCrop() {
       if (!cropBox) return alert("Please drag a rectangle on the page first.");
