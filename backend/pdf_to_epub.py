@@ -305,9 +305,16 @@ def _extract_page_html(
         ):
             continue
 
-        # Split merged numbered references (e.g. '1. E. Simson... 2. L.M. Sandhaus...') into separate paragraphs
+        # Split merged numbered OR author-year (APA) references into separate paragraphs
         if re.search(r"\(\d{4}\)", full_text) and re.search(r"\b\d{1,3}\.\s+[A-Z]", full_text):
             ref_parts = re.split(r"\s+(?=\d{1,3}\.\s+[A-Z])", full_text)
+            if len(ref_parts) > 1:
+                for rp in ref_parts:
+                    if rp.strip():
+                        parts.append(f"<p>{html.escape(rp.strip())}</p>")
+                continue
+        if len(re.findall(r"\(\d{4}\)", full_text)) >= 2 and re.search(r"\.\s+[A-Z][a-zA-Z\-]+,\s+[A-Z]\.", full_text):
+            ref_parts = re.split(r"(?<=\.)\s+(?=[A-Z][a-zA-Z\-]+,\s+[A-Z]\.)", full_text)
             if len(ref_parts) > 1:
                 for rp in ref_parts:
                     if rp.strip():
@@ -330,6 +337,7 @@ def _extract_page_html(
                 and parts[-1].endswith("</p>")
                 and not re.search(r"[.!?:)\"']</p>$", parts[-1])
                 and not re.match(r"^(Figure|Table|Fig\.|\d+\.)\b", full_text, re.IGNORECASE)
+                and not re.match(r"^[A-Z][a-zA-Z\-]+,\s+[A-Z]\.", full_text)
                 and len(re.findall(r"\d+(?:\.\d+)?%", full_text)) < 3
             ):
                 prev_inner = parts[-1][3:-4]
