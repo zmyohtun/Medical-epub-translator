@@ -230,17 +230,23 @@ def _extract_page_html(
             if r.width > 40 and r.height > 40:
                 fig_rects.append(r)
 
-    clip_rects = []
-    for r in fig_rects:
-        expanded = fitz.Rect(r.x0 - 85, r.y0 - 85, r.x1 + 85, r.y1 + 85)
-        merged = False
-        for i, cr in enumerate(clip_rects):
-            if cr.intersects(expanded):
-                clip_rects[i] = cr | r
-                merged = True
-                break
-        if not merged:
-            clip_rects.append(r)
+    clip_rects = list(fig_rects)
+    changed = True
+    while changed:
+        changed = False
+        new_clusters = []
+        for r in clip_rects:
+            expanded = fitz.Rect(r.x0 - 85, r.y0 - 85, r.x1 + 85, r.y1 + 85)
+            merged = False
+            for i, cr in enumerate(new_clusters):
+                if cr.intersects(expanded):
+                    new_clusters[i] = cr | r
+                    merged = True
+                    changed = True
+                    break
+            if not merged:
+                new_clusters.append(r)
+        clip_rects = new_clusters
 
     pad = 40
     clip_rects = [
