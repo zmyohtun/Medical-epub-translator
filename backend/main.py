@@ -567,6 +567,25 @@ def api_recrop_figure(job_id: str, payload: dict):
     with open(pref_path, "a", encoding="utf-8") as f:
         f.write(json.dumps({"img": img_name, "page": page_num, "box": [x0_pct, y0_pct, x1_pct, y1_pct]}) + "\n")
 
+    def _ensure_uids(nodes, counter=None):
+        if counter is None:
+            counter = [0]
+        for node in nodes:
+            if isinstance(node, (list, tuple)):
+                if len(node) == 2 and not isinstance(node[0], (list, tuple)):
+                    sec, children = node
+                    if getattr(sec, "uid", None) is None:
+                        counter[0] += 1
+                        sec.uid = f"nav-{counter[0]}"
+                    _ensure_uids(children, counter)
+                else:
+                    _ensure_uids(node, counter)
+            else:
+                if getattr(node, "uid", None) is None:
+                    counter[0] += 1
+                    node.uid = f"nav-{counter[0]}"
+
+    _ensure_uids(book.toc)
     for it in book.get_items():
         c = it.get_content()
         if c is None or (it.get_type() == ITEM_DOCUMENT and not c.strip()):
