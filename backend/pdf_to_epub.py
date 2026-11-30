@@ -321,7 +321,21 @@ def _extract_page_html(
         elif re.match(r"^(Note|Clinical Pearl|Warning|Box|Key Point|Annotation)\b", full_text, re.IGNORECASE):
             parts.append(f'<div class="annotation"><p>{escaped}</p></div>')
         else:
-            parts.append(f"<p>{escaped}</p>")
+            # Merge broken PDF line-wrap <p> into previous <p> if previous doesn't end a sentence
+            if (
+                parts
+                and parts[-1].startswith("<p>")
+                and parts[-1].endswith("</p>")
+                and not re.search(r"[.!?:)\"']</p>$", parts[-1])
+                and not re.match(r"^(Figure|Table|Fig\.|\d+\.)\b", full_text)
+            ):
+                prev_inner = parts[-1][3:-4]
+                if prev_inner.endswith("-"):
+                    parts[-1] = f"<p>{prev_inner[:-1]}{escaped}</p>"
+                else:
+                    parts[-1] = f"<p>{prev_inner} {escaped}</p>"
+            else:
+                parts.append(f"<p>{escaped}</p>")
 
     # Render each clustered Figure-Region Snapshot as a separate crisp PNG
     for c_idx, cr in enumerate(clip_rects):
