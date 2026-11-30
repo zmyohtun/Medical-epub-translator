@@ -364,7 +364,27 @@ def api_get_job_chapter(job_id: str, idx: int):
     raw = item.get_content().decode("utf-8", errors="replace")
     soup = BeautifulSoup(raw, "lxml")
     body_html = "".join(str(c) for c in soup.body.children) if soup.body else raw
+    import re
+    body_html = re.sub(
+        r'src="(images/[^"]+)"',
+        rf'src="/api/jobs/{job_id}/image?name=\1"',
+        body_html,
+    )
     return {"idx": idx, "name": item.get_name(), "html": body_html}
+
+
+@app.get("/api/jobs/{job_id}/image")
+def api_get_job_image(job_id: str, name: str):
+    from fastapi.responses import Response
+    from ebooklib import epub
+    if job_id not in jobs:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    book = epub.read_epub(jobs[job_id]["output_path"])
+    for it in book.get_items():
+        if it.get_name() == name or it.get_name().endswith(name):
+            mt = "image/png" if name.lower().endswith(".png") else "image/jpeg"
+            return Response(content=it.get_content(), media_type=mt)
+    raise HTTPException(status_code=404, detail="Image not found.")
 
 
 @app.post("/api/jobs/{job_id}/chapters/{idx}")
@@ -384,7 +404,9 @@ def api_save_job_chapter(job_id: str, idx: int, payload: dict):
     item = docs[idx]
     raw = item.get_content().decode("utf-8", errors="replace")
     soup = BeautifulSoup(raw, "lxml")
-    new_body = BeautifulSoup(f"<body>{payload.get('html', '')}</body>", "lxml")
+    import re
+    clean_html = re.sub(r'src="/api/jobs/[^/]+/image\?name=([^"]+)"', r'src="\1"', payload.get("html", ""))
+    new_body = BeautifulSoup(f"<body>{clean_html}</body>", "lxml")
     if soup.body and new_body.body:
         soup.body.clear()
         for child in list(new_body.body.children):
