@@ -555,12 +555,41 @@ def api_recrop_figure(job_id: str, payload: dict):
         r.y0 + max(y0_pct, y1_pct) * r.height,
     )
     new_png = page.get_pixmap(clip=clip, dpi=180).tobytes("png")
+    as_new = bool(payload.get("as_new", False))
 
     book = epub.read_epub(j["output_path"])
-    for it in book.get_items():
-        if it.get_name() == img_name:
-            it.set_content(new_png)
-            break
+    saved_name = img_name
+    if as_new:
+        import time
+        from bs4 import BeautifulSoup
+        saved_name = f"images/p{page_num}_fig_extra_{int(time.time()) % 10000}.png"
+        new_item = epub.EpubItem(
+            uid=f"img_{page_num}_extra_{int(time.time()) % 10000}",
+            file_name=saved_name,
+            media_type="image/png",
+            content=new_png,
+        )
+        book.add_item(new_item)
+        for doc_it in book.get_items():
+            if doc_it.get_type() == ITEM_DOCUMENT:
+                raw = doc_it.get_content().decode("utf-8", errors="replace")
+                if img_name in raw:
+                    soup = BeautifulSoup(raw, "lxml")
+                    target_img = soup.find("img", src=lambda s: s and img_name in s)
+                    if target_img:
+                        fig_tag = target_img.find_parent("figure") or target_img
+                        new_fig = BeautifulSoup(
+                            f'<figure style="margin:0.8em 0;text-align:center;page-break-inside:avoid;"><img src="{saved_name}" alt="Figure p.{page_num}" style="width:100%;max-width:100%;height:auto;display:block;margin:0 auto;"/></figure>',
+                            "lxml",
+                        ).figure
+                        fig_tag.insert_after(new_fig)
+                        doc_it.set_content(str(soup).encode("utf-8"))
+                        break
+    else:
+        for it in book.get_items():
+            if it.get_name() == img_name:
+                it.set_content(new_png)
+                break
 
     # Log user crop preference for future learning
     pref_path = os.path.join(WORK_DIR, "crop_preferences.jsonl")
