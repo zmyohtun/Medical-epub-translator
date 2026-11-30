@@ -289,10 +289,15 @@ def _extract_page_html(
         for cr in clip_rects
     ]
 
-    blocks = page.get_text("dict").get("blocks", [])
+    blocks = [b for b in page.get_text("dict").get("blocks", []) if b.get("type") == 0]
+    mid_x = page.rect.width / 2.0
+    left_cnt = sum(1 for b in blocks if b["bbox"][2] <= mid_x + 12)
+    right_cnt = sum(1 for b in blocks if b["bbox"][0] >= mid_x - 12)
+    if left_cnt >= 4 and right_cnt >= 4:
+        # 2-column academic layout: full-width/left-col top-to-bottom, then right-col top-to-bottom
+        blocks.sort(key=lambda b: (1 if b["bbox"][0] >= mid_x - 12 else 0, b["bbox"][1], b["bbox"][0]))
+
     for b in blocks:
-        if b.get("type") != 0:
-            continue
         b_rect = fitz.Rect(b["bbox"])
         if any(b_rect.intersects(tb) for tb in table_bboxes):
             continue
