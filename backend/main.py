@@ -47,9 +47,10 @@ async def api_pdf_to_epub(
     if not file.filename or not (
         file.filename.lower().endswith(".pdf")
         or file.filename.lower().endswith(".azw3")
+        or file.filename.lower().endswith(".mobi")
         or file.filename.lower().endswith(".epub")
     ):
-        raise HTTPException(status_code=400, detail="Please upload a valid .pdf, .azw3, or .epub file.")
+        raise HTTPException(status_code=400, detail="Please upload a valid .pdf, .azw3, .mobi, or .epub file.")
 
     job_id = str(uuid.uuid4())[:8]
     job_dir = os.path.join(WORK_DIR, job_id)
@@ -84,12 +85,12 @@ async def api_pdf_to_epub(
                 jobs[job_id]["total"] = tot
                 jobs[job_id]["message"] = msg
 
-            if pdf_path.lower().endswith(".azw3") or pdf_path.lower().endswith(".epub"):
+            if pdf_path.lower().endswith(".azw3") or pdf_path.lower().endswith(".mobi") or pdf_path.lower().endswith(".epub"):
                 import subprocess
                 ebook_bin = shutil.which("ebook-convert") or "/Applications/calibre.app/Contents/MacOS/ebook-convert"
                 if not os.path.exists(ebook_bin):
                     raise RuntimeError("Calibre ebook-convert not found for conversion.")
-                label = "EPUB to PDF" if pdf_path.lower().endswith(".epub") else "AZW3 to EPUB"
+                label = "EPUB to PDF" if pdf_path.lower().endswith(".epub") else ("MOBI to EPUB" if pdf_path.lower().endswith(".mobi") else "AZW3 to EPUB")
                 _cb(1, 2, f"Converting {label}...")
                 subprocess.run([ebook_bin, pdf_path, epub_path], check=True, timeout=180)
                 _cb(2, 2, f"{label} conversion complete!")
