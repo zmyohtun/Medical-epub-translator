@@ -253,6 +253,7 @@ async def api_translate_epub(
         "message": "Starting Myanmar medical translation...",
         "output_file": out_filename,
         "output_path": out_path,
+        "source_pdf_path": jobs.get(source_job_id, {}).get("source_pdf_path", "") if source_job_id else "",
         "error": None,
     }
 
