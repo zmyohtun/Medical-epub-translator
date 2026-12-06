@@ -20,7 +20,10 @@ HYMT_PULL_NAME = "hf.co/tencent/Hy-MT3-1.8B-GGUF:Q4_K_M"
 
 LANG_NAMES = {"my": "Burmese", "hi": "Hindi", "en": "English", "zh": "Chinese"}
 
-BLOCK_TAGS = {"p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "figcaption", "dt", "dd", "blockquote", "caption"}
+# Many books (Calibre/InDesign exports) put paragraphs in <div class="..."> instead of <p>,
+# so every innermost text container counts as a paragraph.
+BLOCK_TAGS = {"p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "figcaption", "dt", "dd", "blockquote", "caption",
+              "div", "section", "article", "aside", "header", "footer"}
 KEEP_ENGLISH_PARENTS = {"table", "pre", "code", "script", "style", "svg", "math"}
 
 SAMPLING = {
@@ -147,7 +150,11 @@ def ollama_chat(prompt: str, system_prompt: str = "", model: Optional[str] = Non
 
 def _build_prompt(text: str, target_language: str, bilingual_terms: bool, custom_notes: str) -> str:
     lang = LANG_NAMES.get(target_language, "Burmese")
-    rules = [
+    rules = []
+    if lang == "Burmese":
+        # Tested: with this line Hy-MT3 keeps one consistent register and translates more accurately.
+        rules.append("Use formal written Burmese (literary style, sentences ending in သည်၊ ၏၊ ပါသည်), not spoken style (တယ်၊ ရဲ့).")
+    rules += [
         "Keep every HTML tag (such as <b>, <i>, <sup>, <a ...>, <span ...>) exactly as it is and only translate the words between tags.",
         "Keep drug names, CD markers (CD34, CD45), gene symbols, fluorochromes, lab units and abbreviations in English.",
         "Keep citations such as [1, 2] or (Smith et al., 2023) unchanged.",
@@ -178,7 +185,11 @@ def _translatable_blocks(soup) -> list:
             continue
         if tag.find(BLOCK_TAGS):  # translate only the innermost blocks
             continue
-        if not re.search(r"[A-Za-z]{2,}", tag.get_text(" ", strip=True)):
+        text = tag.get_text(" ", strip=True)
+        if not re.search(r"[A-Za-z]{2,}", text):
+            continue
+        # Already Burmese (e.g. a half-translated book fed in again): leave it, even if it has English terms in brackets.
+        if len(re.findall(r"[\u1000-\u109f]", text)) > len(re.findall(r"[A-Za-z]", text)):
             continue
         blocks.append(tag)
     return blocks
