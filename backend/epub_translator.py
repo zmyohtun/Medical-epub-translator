@@ -131,6 +131,10 @@ def _call_llm(
     provider: str = "gemini",
     base_url: str = "",
 ) -> str:
+    if model_name == "hy-mt3:1.8b":
+        provider = "openai_compatible"
+        base_url = "http://127.0.0.1:11434/v1"
+        api_key = "ollama"
     """Call either Gemini or an OpenAI-compatible custom provider with retry on 429/503."""
     last_err = None
     for attempt in range(6):
