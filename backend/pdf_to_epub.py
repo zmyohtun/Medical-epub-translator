@@ -220,8 +220,10 @@ def _extract_page_html(
             if tr.width < 80 or tr.height < 40:
                 continue
             table_bboxes.append(tr)
-            # Snapshot wide/complex tables (>= 4 cols) as crisp 180 DPI PNGs to preserve exact layout
-            if tab.col_count >= 4 or tr.height > tr.width * 1.4:
+            # Snapshot tables (>= 2 cols) and boxed flowcharts (box-drawing/arrows) as crisp 180 DPI PNGs
+            tab_text = page.get_text("text", clip=tr)
+            has_flowchart = bool(re.search(r"[\u2500-\u257f►▼]", tab_text))
+            if tab.col_count >= 2 or tr.height > tr.width * 1.4 or has_flowchart:
                 try:
                     t_clip = fitz.Rect(
                         max(page.rect.x0, tr.x0 - 12),
