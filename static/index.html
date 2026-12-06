@@ -266,6 +266,7 @@
           <select id="modelName">
             <option value="google/gemini-2.5-flash">Google: Gemini 2.5 Flash (Recommended)</option>
             <option value="deepseek/deepseek-chat">DeepSeek: V3 Chat (Budget)</option>
+            <option value="hy-mt3:1.8b">🏠 Offline: Tencent HY-MT3 1.8B (Ollama Local - Free)</option>
             <option value="xiaomi/mimo-v2.6-flash-mopd">Xiaomi: MiMo-V2.6-Flash-MOPD ($0.50/$1.00)</option>
             <option value="upstage/solar-pro-4-contributor">Upstage: Solar Pro 4 Contributor ($0.09/$0.36)</option>
           </select>
@@ -456,8 +457,14 @@
 
     async function startStep2() {
       const apiKey = document.getElementById("apiKey").value.trim();
+      const modelSel = document.getElementById("modelName").value;
+      if (modelSel === "hy-mt3:1.8b") {
+        document.getElementById("provider").value = "openai_compatible";
+        document.getElementById("baseUrl").value = "http://127.0.0.1:11434/v1";
+        if (!apiKey) apiKey = "ollama";
+      }
       if (!apiKey) {
-        alert("Please enter your Gemini API Key.");
+        alert("Please enter your API Key.");
         return;
       }
       const epubInput = document.getElementById("epubFile");
