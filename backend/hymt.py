@@ -28,8 +28,10 @@ SAMPLING = {
     "top_p": 0.6,
     "top_k": 20,
     "repeat_penalty": 1.05,
-    "num_ctx": 8192,
-    "num_predict": 4096,
+    # Ollama reserves num_ctx for each parallel slot (OLLAMA_NUM_PARALLEL=6 in launch.sh), so keep it modest.
+    # A block is at most ~2500 characters, so 4096 tokens covers the prompt plus the Burmese answer.
+    "num_ctx": 4096,
+    "num_predict": 3000,
 }
 
 _model_cache = {"name": None}
@@ -206,10 +208,18 @@ def translate_html_chunk(
     model = resolve_model()
     for tag in _translatable_blocks(soup):
         inner = tag.decode_contents().strip()
+        inner_parts = [inner]
         if len(inner) > max_block_chars:
-            inner_parts = re.split(r"(?<=[.!?])\s+", inner)
-        else:
-            inner_parts = [inner]
+            # Long paragraph: send groups of whole sentences (about 1500 characters each), not one sentence per request.
+            inner_parts, cur = [], ""
+            for sent in re.split(r"(?<=[.!?])\s+", inner):
+                if cur and len(cur) + len(sent) > 1500:
+                    inner_parts.append(cur)
+                    cur = sent
+                else:
+                    cur = (cur + " " + sent).strip()
+            if cur:
+                inner_parts.append(cur)
         outs = []
         for part in inner_parts:
             if not part.strip():

@@ -4,12 +4,23 @@ cd "$APP_DIR" || exit 1
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:/Applications/Ollama.app/Contents/Resources:$PATH"
 
+# Let Ollama translate 6 paragraphs at once (the app sends 6 chunks across 2 chapters).
+# Ollama.app reads this from launchctl; restart it once if it was running with another setting.
+if [ "$(launchctl getenv OLLAMA_NUM_PARALLEL)" != "6" ]; then
+    launchctl setenv OLLAMA_NUM_PARALLEL 6
+    if pgrep -xq Ollama; then
+        osascript -e 'quit app "Ollama"' >/dev/null 2>&1
+        sleep 3
+    fi
+fi
+
 # Start Ollama (used for offline Tencent Hy-MT3 translation) if it is not already running
 if ! curl -s -m 2 http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
     if [ -d "/Applications/Ollama.app" ]; then
         open -g -a Ollama
+        for i in {1..20}; do curl -s -m 1 http://127.0.0.1:11434/api/tags >/dev/null 2>&1 && break; sleep 0.5; done
     elif command -v ollama >/dev/null 2>&1; then
-        nohup ollama serve >/tmp/ollama_serve.log 2>&1 &
+        OLLAMA_NUM_PARALLEL=6 nohup ollama serve >/tmp/ollama_serve.log 2>&1 &
     fi
 fi
 

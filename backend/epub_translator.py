@@ -346,7 +346,7 @@ def translate_epub(
             res_text = _call_llm(chunk_html, system_prompt, api_key, model_name, provider, base_url)
             return c_idx, _strip_code_fences(res_text or chunk_html)
 
-        max_workers = 2 if offline else min(6, max(1, len(chunks)))
+        max_workers = min(6, max(1, len(chunks)))
         completed_chunks = 0
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
             futures = [pool.submit(_translate_one, i, ch) for i, ch in enumerate(chunks)]
@@ -377,7 +377,7 @@ def translate_epub(
                 with open(checkpoint_path, "w", encoding="utf-8") as f:
                     json.dump(completed, f, ensure_ascii=False)
 
-    with ThreadPoolExecutor(max_workers=1 if offline else 2) as chap_pool:
+    with ThreadPoolExecutor(max_workers=2) as chap_pool:
         chap_futures = [chap_pool.submit(_process_chapter, idx, item) for idx, item in enumerate(doc_items)]
         for fut in as_completed(chap_futures):
             fut.result()
