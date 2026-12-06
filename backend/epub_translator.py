@@ -17,6 +17,8 @@ from ebooklib import ITEM_DOCUMENT, epub
 from google import genai
 from google.genai import types
 
+from backend import hymt
+
 
 SKIP_SECTION_PATTERN = re.compile(
     r"^\s*(references|bibliography|further\s+reading|suggested\s+reading|index|acknowledgments?|glossary\s+of\s+abbreviations)\s*$",
@@ -131,11 +133,13 @@ def _call_llm(
     provider: str = "gemini",
     base_url: str = "",
 ) -> str:
-    if model_name == "hy-mt3:1.8b":
-        provider = "openai_compatible"
-        base_url = "http://127.0.0.1:11434/v1"
-        api_key = "ollama"
-    """Call either Gemini or an OpenAI-compatible custom provider with retry on 429/503."""
+    """Call Gemini, an OpenAI-compatible provider, or offline Hy-MT3 (Ollama), with retry on 429/503."""
+    if hymt.is_hymt(model_name):
+        return hymt.ollama_chat(prompt_text, system_prompt)
+    if provider in ("openai_compatible", "openai-compatible", "custom", "openrouter"):
+        provider = "openai"
+    if provider == "gemini" and model_name.startswith("google/"):
+        model_name = model_name.split("/", 1)[1]
     last_err = None
     for attempt in range(6):
         try:
@@ -316,6 +320,9 @@ def translate_epub(
     Supports Gemini or OpenAI-compatible providers, chapter selection, and checkpoints.
     """
     system_prompt = _build_system_prompt(bilingual_terms, custom_notes, target_language)
+    offline = hymt.is_hymt(model_name)
+    if offline:
+        hymt.resolve_model()  # fail fast with a clear message if Ollama/Hy-MT3 is not ready
 
     book = epub.read_epub(input_epub_path)
     doc_items = [item for item in book.get_items() if item.get_type() == ITEM_DOCUMENT]
@@ -363,10 +370,12 @@ def translate_epub(
         translated_parts: list[str] = [""] * len(chunks)
 
         def _translate_one(c_idx: int, chunk_html: str) -> tuple[int, str]:
+            if offline:
+                return c_idx, hymt.translate_html_chunk(chunk_html, target_language, bilingual_terms, custom_notes)
             res_text = _call_llm(chunk_html, system_prompt, api_key, model_name, provider, base_url)
             return c_idx, _strip_code_fences(res_text or chunk_html)
 
-        max_workers = min(6, max(1, len(chunks)))
+        max_workers = 2 if offline else min(6, max(1, len(chunks)))
         completed_chunks = 0
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
             futures = [pool.submit(_translate_one, i, ch) for i, ch in enumerate(chunks)]
@@ -397,7 +406,7 @@ def translate_epub(
                 with open(checkpoint_path, "w", encoding="utf-8") as f:
                     json.dump(completed, f, ensure_ascii=False)
 
-    with ThreadPoolExecutor(max_workers=2) as chap_pool:
+    with ThreadPoolExecutor(max_workers=1 if offline else 2) as chap_pool:
         chap_futures = [chap_pool.submit(_process_chapter, idx, item) for idx, item in enumerate(doc_items)]
         for fut in as_completed(chap_futures):
             fut.result()

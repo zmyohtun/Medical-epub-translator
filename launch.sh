@@ -2,6 +2,17 @@
 APP_DIR="/Users/m4/.gemini/antigravity/scratch/medical-epub-translator"
 cd "$APP_DIR" || exit 1
 
+export PATH="/opt/homebrew/bin:/usr/local/bin:/Applications/Ollama.app/Contents/Resources:$PATH"
+
+# Start Ollama (used for offline Tencent Hy-MT3 translation) if it is not already running
+if ! curl -s -m 2 http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
+    if [ -d "/Applications/Ollama.app" ]; then
+        open -g -a Ollama
+    elif command -v ollama >/dev/null 2>&1; then
+        nohup ollama serve >/tmp/ollama_serve.log 2>&1 &
+    fi
+fi
+
 if ! lsof -i :8000 -sTCP:LISTEN >/dev/null 2>&1; then
     nohup "$APP_DIR/.venv/bin/uvicorn" backend.main:app --host 0.0.0.0 --port 8000 >/tmp/medical_epub_translator.log 2>&1 &
     # Wait up to 15 seconds for uvicorn to start listening

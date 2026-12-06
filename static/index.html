@@ -263,14 +263,23 @@
         </div>
         <div>
           <label for="modelName">Base Translation Model (Affordable)</label>
-          <select id="modelName">
+          <select id="modelName" onchange="refreshHymt()">
             <option value="google/gemini-2.5-flash">Google: Gemini 2.5 Flash (Recommended)</option>
             <option value="deepseek/deepseek-chat">DeepSeek: V3 Chat (Budget)</option>
-            <option value="hy-mt3:1.8b">🏠 Offline: Tencent HY-MT3 1.8B (Ollama Local - Free)</option>
+            <option value="hy-mt3:1.8b">🏠 Offline: Tencent Hy-MT3 1.8B (on this Mac – Free, no API key)</option>
             <option value="xiaomi/mimo-v2.6-flash-mopd">Xiaomi: MiMo-V2.6-Flash-MOPD ($0.50/$1.00)</option>
             <option value="upstage/solar-pro-4-contributor">Upstage: Solar Pro 4 Contributor ($0.09/$0.36)</option>
           </select>
         </div>
+      </div>
+
+      <div id="hymtBox" style="display:none;margin-top:10px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:#f0f9ff;font-size:15px;">
+        <div><span id="hymtDot" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#94a3b8;margin-right:8px;"></span><b>Offline Hy-MT3</b> — <span id="hymtMsg">Checking...</span></div>
+        <div id="hymtActions" style="margin-top:8px;display:none;">
+          <button type="button" id="btnHymtPull" class="btn-secondary" style="padding:6px 12px;font-size:14px;" onclick="pullHymt()">⬇ Download Hy-MT3 (about 1.35 GB)</button>
+          <button type="button" class="btn-secondary" style="padding:6px 12px;font-size:14px;margin-left:6px;" onclick="refreshHymt()">↻ Check again</button>
+        </div>
+        <div id="hymtProg" style="display:none;margin-top:8px;"><div class="progress-bar-wrap"><div class="progress-bar" id="hymtBar"></div></div></div>
       </div>
 
       <div style="margin-top:10px;">
@@ -367,6 +376,43 @@
         toggleProvider();
       } catch (e) {}
     })();
+
+    let hymtReady = false;
+    async function refreshHymt() {
+      const box = document.getElementById("hymtBox");
+      const isOffline = document.getElementById("modelName").value === "hy-mt3:1.8b";
+      box.style.display = isOffline ? "block" : "none";
+      if (!isOffline) return;
+      const dot = document.getElementById("hymtDot"), msg = document.getElementById("hymtMsg");
+      const actions = document.getElementById("hymtActions"), pullBtn = document.getElementById("btnHymtPull");
+      msg.textContent = "Checking...";
+      try {
+        const st = await (await fetch("/api/hymt/status")).json();
+        hymtReady = !!st.model;
+        msg.textContent = st.message;
+        dot.style.background = st.model ? "var(--success)" : (st.ollama_running ? "#f59e0b" : "var(--error)");
+        actions.style.display = st.model ? "none" : "block";
+        pullBtn.style.display = (st.ollama_running && !st.model) ? "inline-block" : "none";
+      } catch (e) { msg.textContent = "Could not check: " + e; }
+    }
+
+    async function pullHymt() {
+      const btn = document.getElementById("btnHymtPull");
+      btn.disabled = true;
+      document.getElementById("hymtProg").style.display = "block";
+      const r = await fetch("/api/hymt/pull", { method: "POST" });
+      const { job_id } = await r.json();
+      const timer = setInterval(async () => {
+        const d = await (await fetch(`/api/jobs/${job_id}`)).json();
+        document.getElementById("hymtBar").style.width = (d.current || 0) + "%";
+        document.getElementById("hymtMsg").textContent = d.message;
+        if (d.status !== "running") {
+          clearInterval(timer); btn.disabled = false;
+          if (d.status === "completed") { document.getElementById("hymtProg").style.display = "none"; refreshHymt(); }
+        }
+      }, 1000);
+    }
+    window.addEventListener("load", refreshHymt);
 
     function toggleProvider() {
       const p = document.getElementById("provider").value;
@@ -505,6 +551,8 @@
 
     async function startFixAi() {
       const apiKey = document.getElementById("apiKey").value.trim();
+      const isOffline = (document.getElementById("modelName").value === "hy-mt3:1.8b");
+      if (isOffline) { alert("Fix XHTML with AI needs an online model (Gemini etc.). Hy-MT3 is for translation only — please pick another model for this step."); return; }
       if (!apiKey) { alert("Please enter your API Key."); return; }
       const epubInput = document.getElementById("epubFile");
       if (!epubInput.files.length && !step1JobId) {

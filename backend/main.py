@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from backend.epub_translator import fix_epub_xhtml, inspect_epub_chapters, translate_epub
 from backend.pdf_to_epub import convert_pdf_to_epub
+from backend import hymt
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORK_DIR = os.path.join(BASE_DIR, "workspace_files")
@@ -136,6 +137,7 @@ async def api_fix_epub_xhtml(
     provider: str = Form("gemini"),
     base_url: str = Form(""),
     source_job_id: str = Form(""),
+    local_epub_path: str = Form(""),
     file: Optional[UploadFile] = File(None),
 ):
     if not api_key.strip():
@@ -200,7 +202,7 @@ async def api_fix_epub_xhtml(
 
 @app.post("/api/translate-epub")
 async def api_translate_epub(
-    api_key: str = Form(...),
+    api_key: str = Form(""),
     model_name: str = Form("gemini-2.5-flash"),
     provider: str = Form("gemini"),
     base_url: str = Form(""),
@@ -213,8 +215,13 @@ async def api_translate_epub(
     local_epub_path: str = Form(""),
     file: Optional[UploadFile] = File(None),
 ):
+    if hymt.is_hymt(model_name):
+        api_key = api_key or "offline"
+        st = hymt.status()
+        if not st["model"]:
+            raise HTTPException(status_code=400, detail=st["message"])
     if not api_key.strip():
-        raise HTTPException(status_code=400, detail="Gemini API Key is required.")
+        raise HTTPException(status_code=400, detail="API Key is required.")
 
     job_id = str(uuid.uuid4())[:8]
     job_dir = os.path.join(WORK_DIR, job_id)
@@ -448,7 +455,7 @@ def api_save_job_chapter(job_id: str, idx: int, payload: dict):
 @app.post("/api/clear-checkpoints")
 def api_clear_checkpoints():
     import glob
-    ckpt_dir = os.path.join(WORKSPACE_DIR, "checkpoints")
+    ckpt_dir = os.path.join(WORK_DIR, "checkpoints")
     removed = 0
     if os.path.isdir(ckpt_dir):
         for f in glob.glob(os.path.join(ckpt_dir, "*.json")):
@@ -664,7 +671,7 @@ async def api_selective_proofread(
     from backend.selective_proofread import selective_proofread_epub
 
     new_job_id = str(uuid.uuid4())[:8]
-    out_dir = os.path.join(WORKSPACE_DIR, new_job_id)
+    out_dir = os.path.join(WORK_DIR, new_job_id)
     os.makedirs(out_dir, exist_ok=True)
     base_name = os.path.splitext(src_job["output_file"])[0]
     output_filename = f"{base_name}_proofread.epub"
@@ -706,3 +713,36 @@ async def api_selective_proofread(
 
     threading.Thread(target=_run, daemon=True).start()
     return {"job_id": new_job_id}
+
+
+# ---------------------------------------------------------------- Offline Hy-MT3 (Ollama)
+
+@app.get("/api/hymt/status")
+def api_hymt_status():
+    return hymt.status()
+
+
+@app.post("/api/hymt/pull")
+def api_hymt_pull():
+    for jid, j in jobs.items():
+        if j.get("step") == "hymt_pull" and j.get("status") == "running":
+            return {"job_id": jid}
+    job_id = str(uuid.uuid4())[:8]
+    jobs[job_id] = {
+        "status": "running", "step": "hymt_pull", "current": 0, "total": 100,
+        "message": "Starting Hy-MT3 download...", "output_file": "", "output_path": "", "error": None,
+    }
+
+    def _run():
+        try:
+            def _cb(pct: int, msg: str):
+                if pct >= 0:
+                    jobs[job_id]["current"] = pct
+                jobs[job_id]["message"] = f"Downloading Hy-MT3: {msg} {str(pct) + '%' if pct >= 0 else ''}".strip()
+            name = hymt.pull_model(_cb)
+            jobs[job_id].update(status="completed", current=100, message=f"Hy-MT3 is ready ({name}).")
+        except Exception as e:
+            jobs[job_id].update(status="failed", error=str(e), message=f"Error: {e}")
+
+    threading.Thread(target=_run, daemon=True).start()
+    return {"job_id": job_id}
