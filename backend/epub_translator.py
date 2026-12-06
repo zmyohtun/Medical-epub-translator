@@ -190,35 +190,6 @@ def _call_llm(
     raise last_err
 
 
-def inspect_epub_chapters(epub_path: str) -> list[dict]:
-    """Return a list of chapters and their translatable paragraphs for Sagar-style selection."""
-    book = epub.read_epub(epub_path)
-    doc_items = [item for item in book.get_items() if item.get_type() == ITEM_DOCUMENT]
-    chapters = []
-    for idx, item in enumerate(doc_items):
-        raw_html = item.get_content().decode("utf-8", errors="replace")
-        soup = BeautifulSoup(raw_html, "lxml")
-        body = soup.body
-        if not body:
-            continue
-        heading = body.find(["h1", "h2", "h3"])
-        title = heading.get_text(" ", strip=True) if heading else item.get_name()
-        paras = [
-            p.get_text(" ", strip=True)
-            for p in body.find_all(["p", "h1", "h2", "h3", "li"])
-            if p.get_text(strip=True)
-        ]
-        if paras:
-            chapters.append({
-                "index": idx,
-                "name": item.get_name(),
-                "title": title[:120],
-                "paragraph_count": len(paras),
-                "preview": paras[:5],
-            })
-    return chapters
-
-
 def fix_epub_xhtml(
     input_epub_path: str,
     output_epub_path: str,

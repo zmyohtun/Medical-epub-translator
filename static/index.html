@@ -520,9 +520,9 @@
       if (localPath && !epubInput.files.length) {
         fd.append("local_epub_path", localPath);
       }
-      fd.append("api_key", isOffline ? "ollama" : apiKey);
-      fd.append("provider", isOffline ? "openai_compatible" : document.getElementById("provider").value);
-      fd.append("base_url", isOffline ? "http://127.0.0.1:11434/v1" : document.getElementById("baseUrl").value);
+      fd.append("api_key", isOffline ? "" : apiKey);
+      fd.append("provider", document.getElementById("provider").value);
+      fd.append("base_url", document.getElementById("baseUrl").value);
       fd.append("model_name", document.getElementById("modelName").value);
       fd.append("bilingual_terms", document.getElementById("bilingualTerms").checked);
       fd.append("skip_references", document.getElementById("skipReferences").checked);
@@ -560,9 +560,9 @@
         return;
       }
       const fd = new FormData();
-      fd.append("api_key", isOffline ? "ollama" : apiKey);
-      fd.append("provider", isOffline ? "openai_compatible" : document.getElementById("provider").value);
-      fd.append("base_url", isOffline ? "http://127.0.0.1:11434/v1" : document.getElementById("baseUrl").value);
+      fd.append("api_key", isOffline ? "" : apiKey);
+      fd.append("provider", document.getElementById("provider").value);
+      fd.append("base_url", document.getElementById("baseUrl").value);
       fd.append("model_name", document.getElementById("modelName").value);
       if (epubInput.files.length) fd.append("file", epubInput.files[0]);
       else fd.append("source_job_id", step1JobId);

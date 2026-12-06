@@ -17,7 +17,6 @@ from bs4 import BeautifulSoup, NavigableString, Tag
 
 OLLAMA_URL = "http://127.0.0.1:11434"
 HYMT_PULL_NAME = "hf.co/tencent/Hy-MT3-1.8B-GGUF:Q4_K_M"
-HYMT_UI_VALUE = "hy-mt3:1.8b"
 
 LANG_NAMES = {"my": "Burmese", "hi": "Hindi", "en": "English", "zh": "Chinese"}
 
@@ -183,7 +182,7 @@ def _translatable_blocks(soup) -> list:
     return blocks
 
 
-def _replace_contents(tag: Tag, new_html: str, fallback_text: str) -> None:
+def _replace_contents(tag: Tag, new_html: str) -> None:
     frag = BeautifulSoup(new_html, "html.parser")
     if not frag.get_text(strip=True):
         return
@@ -216,5 +215,5 @@ def translate_html_chunk(
             if not part.strip():
                 continue
             outs.append(_clean(ollama_chat(_build_prompt(part, target_language, bilingual_terms, custom_notes), model=model)))
-        _replace_contents(tag, " ".join(o for o in outs if o), tag.get_text())
+        _replace_contents(tag, " ".join(o for o in outs if o))
     return str(soup)

@@ -12,7 +12,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend.epub_translator import fix_epub_xhtml, inspect_epub_chapters, translate_epub
+from backend.epub_translator import fix_epub_xhtml, translate_epub
 from backend.pdf_to_epub import convert_pdf_to_epub
 from backend import hymt
 
@@ -114,20 +114,6 @@ async def api_pdf_to_epub(
 
     threading.Thread(target=_run, daemon=True).start()
     return {"job_id": job_id}
-
-
-@app.post("/api/inspect-epub")
-async def api_inspect_epub(file: UploadFile = File(...)):
-    if not file.filename or not file.filename.lower().endswith(".epub"):
-        raise HTTPException(status_code=400, detail="Please upload a valid .epub file.")
-    tmp_id = str(uuid.uuid4())[:8]
-    tmp_dir = os.path.join(WORK_DIR, tmp_id)
-    os.makedirs(tmp_dir, exist_ok=True)
-    epub_path = os.path.join(tmp_dir, file.filename)
-    with open(epub_path, "wb") as f:
-        shutil.copyfileobj(file.file, f)
-    chapters = inspect_epub_chapters(epub_path)
-    return {"chapters": chapters}
 
 
 @app.post("/api/fix-epub-xhtml")
