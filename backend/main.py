@@ -19,7 +19,10 @@ from backend.pdf_to_epub import convert_pdf_to_epub
 from backend import engine, hymt
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-WORK_DIR = os.path.join(BASE_DIR, "workspace_files")
+# The Mac app keeps books in ~/Library/Application Support/Medical EPUB Translator (MTE_WORK_DIR);
+# running from the project folder keeps them in workspace_files.
+WORK_DIR = os.environ.get("MTE_WORK_DIR") or os.path.join(BASE_DIR, "workspace_files")
+APP_VERSION = "3.0.0"
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 
 os.makedirs(WORK_DIR, exist_ok=True)
@@ -30,6 +33,11 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 # In-memory job tracker
 jobs: dict[str, dict[str, Any]] = {}
+
+
+@app.get("/api/health")
+def api_health():
+    return {"app": "medical-epub-translator", "version": APP_VERSION, "code": BASE_DIR}
 
 
 @app.get("/", response_class=HTMLResponse)
