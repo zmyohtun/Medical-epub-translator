@@ -2,9 +2,11 @@
 FastAPI backend for the Medical PDF -> Structured EPUB -> Myanmar Translator.
 """
 
+import json
 import os
 import shutil
 import threading
+import time
 import uuid
 from typing import Any, Optional
 
@@ -12,9 +14,9 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend.epub_translator import fix_epub_xhtml, translate_epub
+from backend.epub_translator import fix_epub_xhtml
 from backend.pdf_to_epub import convert_pdf_to_epub
-from backend import hymt
+from backend import engine, hymt
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORK_DIR = os.path.join(BASE_DIR, "workspace_files")
@@ -153,9 +155,10 @@ async def api_fix_epub_xhtml(
         "step": "fix_xhtml",
         "current": 0,
         "total": 1,
-        "message": "Starting Fix with AI (XHTML Repair)...",
+        "message": "Cleaning up the PDF layout with AI...",
         "output_file": out_filename,
         "output_path": out_path,
+        "source_pdf_path": jobs.get(source_job_id, {}).get("source_pdf_path", "") if source_job_id else "",
         "error": None,
     }
 
@@ -186,106 +189,239 @@ async def api_fix_epub_xhtml(
     return {"job_id": job_id}
 
 
+# ---------------------------------------------------------------- library of translated books
+# Every translation is listed in workspace_files/library.json, so finished books (download, QA, editor,
+# figure cropper, proofread) are still there after a restart. API keys are never written to disk.
+
+LIBRARY_PATH = os.path.join(WORK_DIR, "library.json")
+_lib_lock = threading.Lock()
+_LIB_FIELDS = ("status", "step", "title", "source_name", "input_path", "output_file", "output_path", "study_path",
+               "source_pdf_path", "model", "provider", "target", "created", "finished", "paragraphs", "words",
+               "seconds", "warnings", "terms", "error", "options")
+
+
+def _save_library() -> None:
+    with _lib_lock:
+        books = [{"id": jid, **{k: j.get(k) for k in _LIB_FIELDS}} for jid, j in jobs.items()
+                 if j.get("step") == "translate" and j.get("status") in ("completed", "paused", "failed", "running")]
+        tmp = LIBRARY_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(books, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, LIBRARY_PATH)
+
+
+def _load_library() -> None:
+    try:
+        with open(LIBRARY_PATH, encoding="utf-8") as f:
+            books = json.load(f)
+    except (OSError, ValueError):
+        return
+    for b in books:
+        jid = b.pop("id", None)
+        if not jid or not os.path.exists(b.get("input_path") or ""):
+            continue
+        if b.get("status") == "running":           # the app was closed mid-way: resumable
+            b["status"] = "paused"
+        if b.get("status") == "completed" and not os.path.exists(b.get("output_path") or ""):
+            continue
+        jobs[jid] = {**b, "current": b.get("paragraphs") or 0, "total": b.get("paragraphs") or 0, "eta": None,
+                     "message": {"completed": "Translated", "paused": "Paused — tap Resume",
+                                 "failed": "Stopped: " + str(b.get("error") or "")}.get(b["status"], ""),
+                     "secret": {}, "stop": None}
+
+
+_load_library()
+
+
+def _settings_from(opts: dict, secret: dict) -> engine.Settings:
+    return engine.Settings(**{k: v for k, v in opts.items() if k in engine.Settings.__dataclass_fields__}, **secret)
+
+
+def _start_translation(job_id: str) -> None:
+    j = jobs[job_id]
+    stop = threading.Event()
+    j.update(status="running", stop=stop, error=None, message="Starting…", eta=None)
+    settings = _settings_from(j["options"], j.get("secret") or {})
+    _save_library()
+
+    def _progress(s: dict) -> None:
+        j["current"], j["total"] = s.get("done", 0), s.get("total", 0) or 1
+        j["eta"] = s.get("eta")
+        j["message"] = s.get("stage") or "Translating…"
+
+    def _run():
+        try:
+            r = engine.translate_book(j["input_path"], j["output_path"], settings, WORK_DIR, _progress, stop)
+            j.update(status="completed", message="Translated", finished=time.time(), paragraphs=r["paragraphs"],
+                     words=r["words"], seconds=round((j.get("seconds") or 0) + r["seconds"], 1),
+                     warnings=r["warnings"], terms=r["terms"], title=r["title"] or j.get("title"),
+                     study_path=r["outputs"].get("study"), current=r["paragraphs"], total=r["paragraphs"], eta=0)
+        except engine.Paused:
+            j.update(status="paused", message="Paused — finished paragraphs are kept. Tap Resume to continue.")
+        except Exception as e:
+            j.update(status="failed", error=str(e), message=f"Stopped: {e}")
+        _save_library()
+
+    threading.Thread(target=_run, daemon=True).start()
+
+
+def _input_from(file, local_epub_path: str, source_job_id: str, job_dir: str):
+    if file and file.filename:
+        if not file.filename.lower().endswith(".epub"):
+            raise HTTPException(status_code=400, detail="Please choose an .epub file (PDF and MOBI are converted first).")
+        path = os.path.join(job_dir, os.path.basename(file.filename))
+        with open(path, "wb") as f:
+            shutil.copyfileobj(file.file, f)
+        return path, os.path.basename(file.filename), ""
+    if local_epub_path.strip():
+        p = os.path.expanduser(local_epub_path.strip())
+        if not os.path.exists(p):
+            raise HTTPException(status_code=400, detail="That EPUB path does not exist on this Mac.")
+        return p, os.path.basename(p), ""
+    if source_job_id and source_job_id in jobs:
+        src = jobs[source_job_id]
+        if src.get("status") != "completed" or not os.path.exists(src.get("output_path", "")):
+            raise HTTPException(status_code=400, detail="The converted EPUB is not ready yet.")
+        return src["output_path"], src["output_file"], src.get("source_pdf_path", "")
+    raise HTTPException(status_code=400, detail="Add a book first.")
+
+
+def _options(provider, model_name, base_url, target_language, bilingual_terms, formal, skip_references,
+             translate_tables, study_edition, book_memory, glossary, custom_notes) -> dict:
+    if hymt.is_hymt(model_name):
+        provider = "hymt"
+    return {"provider": provider, "model": model_name.strip(), "base_url": base_url.strip(), "target": target_language,
+            "bilingual_terms": bilingual_terms, "formal": formal, "skip_references": skip_references,
+            "translate_tables": translate_tables, "study_edition": study_edition, "book_memory": book_memory,
+            "glossary": glossary, "notes": custom_notes}
+
+
 @app.post("/api/translate-epub")
 async def api_translate_epub(
     api_key: str = Form(""),
-    model_name: str = Form("gemini-2.5-flash"),
+    model_name: str = Form("gemini-3.8-flash"),
     provider: str = Form("gemini"),
     base_url: str = Form(""),
-    bilingual_terms: bool = Form(True),
-    skip_references: bool = Form(True),
-    selected_chapters: str = Form(""),
-    custom_notes: str = Form(""),
     target_language: str = Form("my"),
+    bilingual_terms: bool = Form(True),
+    formal: bool = Form(True),
+    skip_references: bool = Form(True),
+    translate_tables: bool = Form(False),
+    study_edition: bool = Form(False),
+    book_memory: bool = Form(True),
+    glossary: str = Form(""),
+    custom_notes: str = Form(""),
     source_job_id: str = Form(""),
     local_epub_path: str = Form(""),
     file: Optional[UploadFile] = File(None),
 ):
-    if hymt.is_hymt(model_name):
-        api_key = api_key or "offline"
+    opts = _options(provider, model_name, base_url, target_language, bilingual_terms, formal, skip_references,
+                    translate_tables, study_edition, book_memory, glossary, custom_notes)
+    if opts["provider"] == "hymt":
         st = hymt.status()
         if not st["model"]:
             raise HTTPException(status_code=400, detail=st["message"])
-    if not api_key.strip():
-        raise HTTPException(status_code=400, detail="API Key is required.")
-
+    elif not api_key.strip():
+        raise HTTPException(status_code=400, detail="Enter your API key.")
     job_id = str(uuid.uuid4())[:8]
     job_dir = os.path.join(WORK_DIR, job_id)
     os.makedirs(job_dir, exist_ok=True)
-
-    if file and file.filename:
-        if not file.filename.lower().endswith(".epub"):
-            raise HTTPException(status_code=400, detail="Please upload a valid .epub file.")
-        input_epub_path = os.path.join(job_dir, file.filename)
-        with open(input_epub_path, "wb") as f:
-            shutil.copyfileobj(file.file, f)
-        base_name = os.path.splitext(file.filename)[0]
-    elif local_epub_path.strip() and os.path.exists(local_epub_path.strip()):
-        input_epub_path = local_epub_path.strip()
-        base_name = os.path.splitext(os.path.basename(input_epub_path))[0]
-    elif source_job_id and source_job_id in jobs:
-        src = jobs[source_job_id]
-        if src.get("status") != "completed" or not os.path.exists(src.get("output_path", "")):
-            raise HTTPException(status_code=400, detail="Source EPUB job is not ready.")
-        input_epub_path = src["output_path"]
-        base_name = os.path.splitext(src["output_file"])[0]
-    else:
-        raise HTTPException(status_code=400, detail="Provide either an EPUB file or a completed Step 1 job.")
-
-    out_filename = f"{base_name}_myanmar.epub"
-    out_path = os.path.join(job_dir, out_filename)
-    ckpt_dir = os.path.join(WORK_DIR, "checkpoints")
-    os.makedirs(ckpt_dir, exist_ok=True)
-    checkpoint_path = os.path.join(ckpt_dir, f"{base_name}.json")
-
+    input_path, source_name, pdf_path = _input_from(file, local_epub_path, source_job_id, job_dir)
+    stem = os.path.splitext(source_name)[0]
+    for tail in ("_structured", "_myanmar"):
+        stem = stem[: -len(tail)] if stem.endswith(tail) else stem
+    suffix = "myanmar" if target_language == "my" else target_language
+    out_file = f"{stem}_{suffix}.epub"
     jobs[job_id] = {
-        "status": "running",
-        "step": "translate_epub",
-        "current": 0,
-        "total": 1,
-        "message": "Starting Myanmar medical translation...",
-        "output_file": out_filename,
-        "output_path": out_path,
-        "source_pdf_path": jobs.get(source_job_id, {}).get("source_pdf_path", "") if source_job_id else "",
-        "error": None,
+        "step": "translate", "status": "running", "title": stem, "source_name": source_name,
+        "input_path": input_path, "output_file": out_file, "output_path": os.path.join(job_dir, out_file),
+        "study_path": None, "source_pdf_path": pdf_path, "model": opts["model"], "provider": opts["provider"],
+        "target": target_language, "created": time.time(), "finished": None, "paragraphs": None, "words": None,
+        "seconds": 0, "warnings": None, "terms": None, "error": None, "options": opts,
+        "secret": {"api_key": api_key.strip()}, "current": 0, "total": 1, "message": "Starting…", "eta": None,
     }
-
-    def _run():
-        try:
-            def _cb(cur: int, tot: int, msg: str):
-                jobs[job_id]["current"] = cur
-                jobs[job_id]["total"] = tot
-                jobs[job_id]["message"] = msg
-
-            parsed_chapters = (
-                [int(x.strip()) for x in selected_chapters.split(",") if x.strip().isdigit()]
-                if selected_chapters.strip()
-                else None
-            )
-            translate_epub(
-                input_epub_path=input_epub_path,
-                output_epub_path=out_path,
-                api_key=api_key.strip(),
-                model_name=model_name.strip(),
-                provider=provider,
-                base_url=base_url,
-                bilingual_terms=bilingual_terms,
-                skip_references=skip_references,
-                selected_chapters=parsed_chapters,
-                custom_notes=custom_notes,
-                checkpoint_path=checkpoint_path,
-                target_language=target_language,
-                progress_callback=_cb,
-            )
-            jobs[job_id]["status"] = "completed"
-            jobs[job_id]["message"] = "Myanmar translation completed!"
-        except Exception as e:
-            jobs[job_id]["status"] = "failed"
-            jobs[job_id]["error"] = str(e)
-            jobs[job_id]["message"] = f"Error: {e}"
-
-    threading.Thread(target=_run, daemon=True).start()
+    _start_translation(job_id)
     return {"job_id": job_id}
+
+
+@app.post("/api/jobs/{job_id}/pause")
+def api_pause(job_id: str):
+    j = jobs.get(job_id)
+    if not j or j.get("status") != "running" or not j.get("stop"):
+        raise HTTPException(status_code=400, detail="Nothing is running.")
+    j["stop"].set()
+    j["message"] = "Pausing after the paragraphs in progress…"
+    return {"status": "pausing"}
+
+
+@app.post("/api/jobs/{job_id}/resume")
+def api_resume(job_id: str, api_key: str = Form("")):
+    j = jobs.get(job_id)
+    if not j or j.get("step") != "translate" or j.get("status") not in ("paused", "failed"):
+        raise HTTPException(status_code=400, detail="This book cannot be resumed.")
+    if api_key.strip():
+        j["secret"] = {"api_key": api_key.strip()}
+    if j["options"].get("provider") != "hymt" and not (j.get("secret") or {}).get("api_key"):
+        raise HTTPException(status_code=400, detail="Enter your API key, then tap Resume.")
+    _start_translation(job_id)
+    return {"status": "running"}
+
+
+@app.post("/api/estimate")
+async def api_estimate(
+    model_name: str = Form(""),
+    target_language: str = Form("my"),
+    skip_references: bool = Form(True),
+    translate_tables: bool = Form(False),
+    source_job_id: str = Form(""),
+    local_epub_path: str = Form(""),
+    file: Optional[UploadFile] = File(None),
+):
+    tmp_dir = os.path.join(WORK_DIR, "_estimate")
+    os.makedirs(tmp_dir, exist_ok=True)
+    path, _, _ = _input_from(file, local_epub_path, source_job_id, tmp_dir)
+    s = engine.Settings(model=model_name, target=target_language, skip_references=skip_references,
+                        translate_tables=translate_tables)
+    try:
+        est = engine.estimate(path, s)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Could not read this EPUB: {e}")
+    # Time: learnt from earlier books translated with the same model on this Mac.
+    rates = [b["seconds"] / b["words"] for b in jobs.values() if b.get("step") == "translate" and
+             b.get("status") == "completed" and b.get("model") == model_name and b.get("words") and b.get("seconds")]
+    if rates:
+        rates.sort()
+        est["minutes"] = max(1, round(rates[len(rates) // 2] * est["words"] / 60))
+    # Cost: only where the price is known (Gemini 3.8 Flash introductory price to 31 Dec 2026).
+    if "gemini-3.8-flash" in model_name:
+        tin = est["words"] * 1.4 + est["paragraphs"] * 60
+        lo, hi = tin * 0.75 / 1e6 + est["words"] * 3 * 3.75 / 1e6, tin * 0.75 / 1e6 + est["words"] * 6 * 3.75 / 1e6
+        est["cost_usd"] = [round(lo, 2), round(hi, 2)]
+    return est
+
+
+@app.get("/api/library")
+def api_library():
+    books = []
+    for jid, j in jobs.items():
+        if j.get("step") != "translate":
+            continue
+        books.append({"id": jid, **{k: j.get(k) for k in _LIB_FIELDS if k not in ("input_path", "output_path", "options")},
+                      "has_study": bool(j.get("study_path") and os.path.exists(j.get("study_path") or "")),
+                      "has_pdf": bool(j.get("source_pdf_path")), "current": j.get("current"), "total": j.get("total"),
+                      "message": j.get("message"), "eta": j.get("eta")})
+    books.sort(key=lambda b: -(b.get("created") or 0))
+    return {"books": books}
+
+
+@app.post("/api/library/{job_id}/remove")
+def api_library_remove(job_id: str):
+    j = jobs.get(job_id)
+    if not j or j.get("step") != "translate" or j.get("status") == "running":
+        raise HTTPException(status_code=400, detail="Cannot remove this entry now.")
+    del jobs[job_id]
+    _save_library()
+    return {"status": "removed"}
 
 
 @app.get("/api/jobs/{job_id}")
@@ -296,27 +432,31 @@ def api_job_status(job_id: str):
     return {
         "job_id": job_id,
         "status": j["status"],
-        "step": j["step"],
-        "current": j["current"],
-        "total": j["total"],
-        "message": j["message"],
-        "output_file": j["output_file"],
-        "error": j["error"],
+        "step": j.get("step"),
+        "current": j.get("current", 0),
+        "total": j.get("total", 1),
+        "message": j.get("message", ""),
+        "eta": j.get("eta"),
+        "output_file": j.get("output_file"),
+        "has_study": bool(j.get("study_path")),
+        "warnings": j.get("warnings"),
+        "terms": j.get("terms"),
+        "error": j.get("error"),
     }
 
 
 @app.get("/api/download/{job_id}")
-def api_download(job_id: str):
+def api_download(job_id: str, edition: str = ""):
     if job_id not in jobs:
         raise HTTPException(status_code=404, detail="Job not found.")
     j = jobs[job_id]
-    if j["status"] != "completed" or not os.path.exists(j["output_path"]):
+    path, name = j.get("output_path", ""), j.get("output_file", "book.epub")
+    if edition == "study":
+        path = j.get("study_path") or ""
+        name = name[:-5] + "_study.epub"
+    if j["status"] != "completed" or not os.path.exists(path):
         raise HTTPException(status_code=400, detail="File not ready for download.")
-    return FileResponse(
-        path=j["output_path"],
-        filename=j["output_file"],
-        media_type="application/epub+zip",
-    )
+    return FileResponse(path=path, filename=name, media_type="application/epub+zip")
 
 
 @app.get("/api/jobs/{job_id}/chapters")
@@ -440,11 +580,11 @@ def api_save_job_chapter(job_id: str, idx: int, payload: dict):
 
 @app.post("/api/clear-checkpoints")
 def api_clear_checkpoints():
+    """Forget saved paragraph translations (and learnt book terms), so the next run translates afresh."""
     import glob
-    ckpt_dir = os.path.join(WORK_DIR, "checkpoints")
     removed = 0
-    if os.path.isdir(ckpt_dir):
-        for f in glob.glob(os.path.join(ckpt_dir, "*.json")):
+    for pattern in ("checkpoints/*.json", "cache/*.jsonl", "memory/*.json"):
+        for f in glob.glob(os.path.join(WORK_DIR, pattern)):
             try:
                 os.remove(f)
                 removed += 1
@@ -509,7 +649,7 @@ def api_job_qa(job_id: str):
         elif english:
             english_total += english
             notes.append(f"{english} paragraph{'s' if english != 1 else ''} still in English")
-        notes += warnings.get(item.get_name(), [])
+        notes += [w for w in warnings.get(os.path.basename(item.get_name()), []) if w not in notes]
         status = "OK" if not notes or notes == ["References/Index kept in English"] else "; ".join(notes)
         if status != "OK":
             flagged += 1

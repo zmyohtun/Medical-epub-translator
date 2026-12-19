@@ -3,583 +3,579 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Medical PDF → EPUB → Myanmar Translator</title>
+  <title>Medical EPUB Translator</title>
   <style>
     :root {
-      --bg: #f8fafc;
-      --card: #ffffff;
-      --primary: #0284c7;
-      --primary-hover: #0369a1;
-      --text: #0f172a;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --success: #16a34a;
-      --error: #dc2626;
+      --bg: #eef3f8; --card: #ffffff; --soft: #f5f8fb; --line: #d9e2ec; --ink: #0f1f33; --muted: #52637a;
+      --brand: #0b6fa4; --brand-ink: #ffffff; --brand-soft: #e1f0f8; --ok: #15803d; --warn: #b45309; --bad: #b91c1c;
+      --radius: 16px; --shadow: 0 2px 10px rgba(15, 31, 51, .06);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #0c1420; --card: #142131; --soft: #1a2a3d; --line: #2a3d55; --ink: #e8eef6; --muted: #9fb0c5;
+              --brand: #4cb3e6; --brand-ink: #06121f; --brand-soft: #16354a; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; }
     }
     * { box-sizing: border-box; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      margin: 0;
-      padding: 1.2rem 1.5rem;
-      line-height: 1.45;
-    }
-    .container {
-      max-width: 1280px;
-      margin: 0 auto;
-    }
-    .pipeline-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 1.25rem;
-      align-items: start;
-    }
-    .pipeline-grid.direct-mode {
-      grid-template-columns: minmax(0, 760px);
-      justify-content: center;
-    }
-    @media (max-width: 900px) {
-      .pipeline-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-    header {
-      text-align: center;
-      margin-bottom: 1rem;
-    }
-    header h1 {
-      margin: 0 0 0.4rem;
-      font-size: 1.75rem;
-      color: #0c4a6e;
-    }
-    header p {
-      margin: 0;
-      color: var(--muted);
-      font-size: 0.95rem;
-    }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 1.5rem;
-      margin-bottom: 1.5rem;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-    }
-    .step-badge {
-      display: inline-block;
-      background: #e0f2fe;
-      color: #0369a1;
-      font-weight: 600;
-      font-size: 0.8rem;
-      padding: 0.2rem 0.65rem;
-      border-radius: 999px;
-      margin-bottom: 0.6rem;
-    }
-    h2 {
-      margin: 0 0 0.4rem;
-      font-size: 1.2rem;
-    }
-    .desc {
-      color: var(--muted);
-      font-size: 0.9rem;
-      margin-bottom: 1.2rem;
-    }
-    label {
-      display: block;
-      font-weight: 500;
-      font-size: 0.88rem;
-      margin-bottom: 0.35rem;
-      margin-top: 0.9rem;
-    }
-    input[type="text"], input[type="password"], input[type="number"], select, textarea {
-      width: 100%;
-      padding: 0.6rem 0.75rem;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      font-size: 0.92rem;
-      font-family: inherit;
-    }
-    input[type="file"] {
-      width: 100%;
-      padding: 0.6rem;
-      border: 1px dashed #94a3b8;
-      border-radius: 8px;
-      background: #f8fafc;
-    }
-    .row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 1rem;
-    }
-    .checkbox-row {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      margin-top: 1rem;
-    }
-    .checkbox-row input { width: auto; }
-    .checkbox-row label { margin: 0; font-weight: 500; }
-    button {
-      margin-top: 1.2rem;
-      background: var(--primary);
-      color: #fff;
-      border: none;
-      padding: 0.7rem 1.3rem;
-      border-radius: 8px;
-      font-size: 0.95rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    button:hover { background: var(--primary-hover); }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
-    .progress-box {
-      margin-top: 1rem;
-      padding: 0.9rem;
-      border-radius: 8px;
-      background: #f1f5f9;
-      display: none;
-    }
-    .progress-bar-wrap {
-      width: 100%;
-      height: 8px;
-      background: #cbd5e1;
-      border-radius: 999px;
-      overflow: hidden;
-      margin: 0.5rem 0;
-    }
-    .progress-bar {
-      height: 100%;
-      width: 0%;
-      background: var(--primary);
-      transition: width 0.25s ease;
-    }
-    .status-text { font-size: 0.88rem; color: var(--text); }
-    .download-link {
-      display: inline-block;
-      margin-top: 0.6rem;
-      color: var(--success);
-      font-weight: 600;
-      text-decoration: none;
-    }
-    .download-link:hover { text-decoration: underline; }
-    .error-text { color: var(--error); font-size: 0.88rem; margin-top: 0.5rem; }
-    .mode-tabs {
-      display: flex;
-      gap: 0.5rem;
-      justify-content: center;
-      margin-bottom: 1.5rem;
-    }
-    .mode-tab {
-      margin-top: 0;
-      background: #e2e8f0;
-      color: var(--text);
-      padding: 0.55rem 1.1rem;
-      border-radius: 999px;
-      font-size: 0.9rem;
-      font-weight: 600;
-    }
-    .mode-tab:hover { background: #cbd5e1; }
-    .mode-tab.active {
-      background: var(--primary);
-      color: #fff;
-    }
+    html { font-size: 18px; }
+    body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.55;
+           font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Myanmar Text", "Noto Sans Myanmar", sans-serif; }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 28px 22px 60px; }
+    header { display: flex; align-items: center; gap: 16px; margin-bottom: 22px; flex-wrap: wrap; }
+    .logo { width: 52px; height: 52px; border-radius: 14px; background: var(--brand); color: var(--brand-ink);
+            display: grid; place-items: center; font-size: 26px; font-weight: 700; }
+    h1 { font-size: 1.6rem; margin: 0; letter-spacing: -.01em; }
+    .sub { color: var(--muted); margin: 2px 0 0; font-size: .95rem; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+            padding: 22px 24px; margin-bottom: 18px; }
+    .card h2 { font-size: 1.2rem; margin: 0 0 14px; display: flex; align-items: center; gap: 10px; }
+    .num { width: 32px; height: 32px; border-radius: 50%; background: var(--brand-soft); color: var(--brand);
+           display: inline-grid; place-items: center; font-size: .95rem; font-weight: 700; flex: none; }
+    label { display: block; font-weight: 600; margin: 14px 0 6px; }
+    .hint { color: var(--muted); font-size: .9rem; margin: 4px 0 0; }
+    input[type=text], input[type=password], input[type=number], select, textarea {
+      width: 100%; font: inherit; font-size: 1rem; color: var(--ink); background: var(--soft);
+      border: 1.5px solid var(--line); border-radius: 11px; padding: 11px 14px; }
+    input:focus, select:focus, textarea:focus { outline: 3px solid var(--brand-soft); border-color: var(--brand); }
+    textarea { min-height: 84px; resize: vertical; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+    @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+    .drop { border: 2.5px dashed var(--line); border-radius: 14px; padding: 26px; text-align: center; cursor: pointer;
+            background: var(--soft); transition: border-color .15s, background .15s; }
+    .drop.over, .drop:hover { border-color: var(--brand); background: var(--brand-soft); }
+    .drop b { font-size: 1.1rem; }
+    .chosen { display: none; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 12px;
+              background: var(--brand-soft); margin-top: 12px; }
+    .chosen .name { font-weight: 700; word-break: break-word; }
+    .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 760px) { .seg { grid-template-columns: 1fr; } }
+    .seg button { text-align: left; padding: 14px 16px; border-radius: 13px; border: 2px solid var(--line); background: var(--soft);
+                  color: var(--ink); font: inherit; cursor: pointer; }
+    .seg button b { display: block; font-size: 1.02rem; }
+    .seg button span { color: var(--muted); font-size: .86rem; }
+    .seg button.on { border-color: var(--brand); background: var(--brand-soft); }
+    .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 22px; }
+    @media (max-width: 760px) { .checks { grid-template-columns: 1fr; } }
+    .check { display: flex; gap: 12px; align-items: flex-start; font-weight: 500; margin: 0; padding: 8px 4px; cursor: pointer; }
+    .check input { width: 22px; height: 22px; margin-top: 3px; flex: none; accent-color: var(--brand); }
+    .check small { display: block; color: var(--muted); font-weight: 400; font-size: .86rem; }
+    details { margin-top: 14px; }
+    summary { cursor: pointer; font-weight: 600; color: var(--brand); padding: 6px 0; }
+    .btn { font: inherit; font-size: 1rem; font-weight: 600; border-radius: 12px; padding: 12px 20px; cursor: pointer;
+           border: 1.5px solid var(--line); background: var(--soft); color: var(--ink); }
+    .btn:hover { border-color: var(--brand); }
+    .btn.primary { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); font-size: 1.1rem; padding: 15px 28px; }
+    .btn.small { padding: 8px 14px; font-size: .92rem; border-radius: 10px; }
+    .btn:disabled { opacity: .5; cursor: default; }
+    .start { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; justify-content: space-between; }
+    .estimate { color: var(--muted); font-size: .98rem; }
+    .estimate b { color: var(--ink); }
+    .status { margin-top: 12px; font-size: .98rem; }
+    .bar { height: 12px; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 10px 0 6px; }
+    .bar > div { height: 100%; width: 0; background: var(--brand); transition: width .4s; }
+    .book { border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin-top: 12px; background: var(--soft); }
+    .book .top { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline; }
+    .book .title { font-weight: 700; font-size: 1.08rem; word-break: break-word; }
+    .meta { color: var(--muted); font-size: .9rem; }
+    .pill { font-size: .82rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--brand-soft); color: var(--brand); }
+    .pill.ok { color: var(--ok); } .pill.warn { color: var(--warn); } .pill.bad { color: var(--bad); }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+    .actions a { text-decoration: none; }
+    .empty { color: var(--muted); padding: 8px 2px; }
+    .tools { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; margin-top: 8px; }
+    .note { color: var(--muted); font-size: .88rem; margin-top: 26px; text-align: center; }
+    .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: #94a3b8; margin-right: 8px; }
+    /* the editor / QA / cropper windows */
+    #qaModal > div, #edModal > div, #cropModal > div { color: #0f172a; font-size: 16px; }
+    #qaBody table { font-size: 15px !important; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <h1>Medical PDF → Structured EPUB → Myanmar</h1>
-      <p>ဆေးပညာဖတ်စာအုပ်များကို စနစ်ကျသော EPUB အဖြစ်ပြောင်းလဲပြီး မြန်မာဘာသာသို့ အဆင့်ဆင့်ပြန်ဆိုရန်</p>
-    </header>
-
-    <div class="mode-tabs">
-      <button class="mode-tab active" id="tabPipeline" onclick="setMode('pipeline')">PDF → EPUB → Myanmar</button>
-      <button class="mode-tab" id="tabDirect" onclick="setMode('direct')">Direct EPUB → Myanmar (EPUB တိုက်ရိုက်ပြန်ရန်)</button>
+<div class="wrap">
+  <header>
+    <div class="logo">မ</div>
+    <div>
+      <h1>Medical EPUB Translator</h1>
+      <p class="sub">PDF or EPUB → structured EPUB → Myanmar, paragraph by paragraph, with quality checks</p>
     </div>
+  </header>
 
-    <div class="pipeline-grid" id="pipelineGrid">
-    <!-- STEP 1 -->
-    <div class="card" id="step1Card">
-      <span class="step-badge">STEP 1</span>
-      <h2>PDF → Structured EPUB (စနစ်ကျသော EPUB ပြောင်းရန်)</h2>
-      <p class="desc">Extracts chapters, headings, medical tables, images/diagrams, and clinical annotations into a clean EPUB3 file.</p>
-
-      <label for="pdfFile">Medical Textbook (.pdf, .azw3, .mobi → EPUB, or .epub → PDF)</label>
-      <input type="file" id="pdfFile" accept=".pdf,.azw3,.mobi,.epub" />
-
-      <div class="row">
-        <div>
-          <label for="bookTitle">Book Title (Optional)</label>
-          <input type="text" id="bookTitle" placeholder="e.g. Harrison's Principles of Internal Medicine" />
-        </div>
-        <div>
-          <label for="bookAuthor">Author (Optional)</label>
-          <input type="text" id="bookAuthor" placeholder="e.g. Kasper et al." />
-        </div>
-      </div>
-
-      <div class="row">
-        <div>
-          <label for="pdfEngine">Conversion Engine</label>
-          <select id="pdfEngine">
-            <option value="pymupdf" selected>PyMuPDF Medical Engine (Fast & Clean Paragraphs)</option>
-            <option value="pymupdf">PyMuPDF Built-in Engine</option>
-          </select>
-        </div>
-        <div>
-          <label for="pagesPerChap">Pages per Chapter (PyMuPDF fallback)</label>
-          <input type="number" id="pagesPerChap" value="15" min="1" max="100" />
-        </div>
-      </div>
-
-      <button id="btnStep1" onclick="startStep1()">Convert PDF to Structured EPUB</button>
-
-      <div class="progress-box" id="prog1">
-        <div class="status-text" id="msg1">Starting...</div>
-        <div class="progress-bar-wrap"><div class="progress-bar" id="bar1"></div></div>
-        <div id="res1"></div>
-      </div>
+  <!-- 1. The book -->
+  <section class="card">
+    <h2><span class="num">1</span>Add your book</h2>
+    <div class="drop" id="drop" onclick="document.getElementById('fileIn').click()">
+      <b>Drop a book here, or click to choose</b>
+      <p class="hint">EPUB, PDF, MOBI or AZW3 · PDFs are converted to a structured EPUB first</p>
     </div>
-
-    <!-- STEP 2 -->
-    <div class="card">
-      <span class="step-badge">STEP 2</span>
-      <h2>EPUB → Myanmar Medical Translation (မြန်မာဘာသာပြန်ရန်)</h2>
-      <p class="desc">Translates chapter-by-chapter while preserving tables, figures, annotations, and medical terminology.</p>
-
-      <label for="epubFile">Upload EPUB (.epub) — or leave empty to use Step 1 output</label>
-      <input type="file" id="epubFile" accept=".epub" />
-      <label for="localEpubPath" style="margin-top:8px;">Or Local EPUB Path on Mac (for 500MB+ files, no upload needed)</label>
-      <input type="text" id="localEpubPath" placeholder="/Users/m4/Downloads/Atlas.epub" />
-
-      <div class="row">
-        <div>
-          <label for="provider">AI Provider (Sagar-style)</label>
-          <select id="provider" onchange="toggleProvider()">
-            <option value="gemini" selected>Google Gemini</option>
-            <option value="openai">OpenAI-Compatible Custom Provider</option>
-          </select>
-        </div>
-        <div>
-          <label for="modelName">Base Translation Model (Affordable)</label>
-          <select id="modelName" onchange="refreshHymt()">
-            <option value="google/gemini-2.5-flash">Google: Gemini 2.5 Flash (Recommended)</option>
-            <option value="deepseek/deepseek-chat">DeepSeek: V3 Chat (Budget)</option>
-            <option value="hy-mt3:1.8b">🏠 Offline: Tencent Hy-MT3 1.8B (on this Mac – Free, no API key)</option>
-            <option value="xiaomi/mimo-v2.6-flash-mopd">Xiaomi: MiMo-V2.6-Flash-MOPD ($0.50/$1.00)</option>
-            <option value="upstage/solar-pro-4-contributor">Upstage: Solar Pro 4 Contributor ($0.09/$0.36)</option>
-          </select>
-        </div>
+    <input type="file" id="fileIn" accept=".epub,.pdf,.mobi,.azw3" hidden />
+    <div class="chosen" id="chosen">
+      <span style="font-size:1.6rem">📘</span>
+      <div style="flex:1"><div class="name" id="chosenName"></div><div class="meta" id="chosenMeta"></div></div>
+      <button class="btn small" onclick="clearBook()">Change</button>
+    </div>
+    <details id="pathBox">
+      <summary>Very large file? Use its path on this Mac instead</summary>
+      <input type="text" id="localPath" placeholder="/Users/m4/Downloads/Atlas.epub" onchange="pathChosen()" />
+      <p class="hint">Works for EPUB files of any size, with no upload.</p>
+    </details>
+    <div id="pdfOpts" style="display:none">
+      <div class="grid2">
+        <div><label for="bookTitle">Book title (optional)</label><input type="text" id="bookTitle" /></div>
+        <div><label for="bookAuthor">Author (optional)</label><input type="text" id="bookAuthor" /></div>
       </div>
+      <label class="check" style="margin-top:10px"><input type="checkbox" id="fixLayout" />
+        <span>Clean up the PDF layout with AI before translating<small>Repairs broken paragraphs and tables from complex PDFs; costs one extra pass.</small></span></label>
+      <details><summary>Conversion settings</summary>
+        <label for="pagesPerChap">Pages per chapter (when the PDF has no chapter list)</label>
+        <input type="number" id="pagesPerChap" value="15" min="1" max="200" style="max-width:160px" />
+      </details>
+    </div>
+  </section>
 
-      <div id="hymtBox" style="display:none;margin-top:10px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:#f0f9ff;font-size:15px;">
-        <div><span id="hymtDot" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#94a3b8;margin-right:8px;"></span><b>Offline Hy-MT3</b> — <span id="hymtMsg">Checking...</span></div>
-        <div id="hymtActions" style="margin-top:8px;display:none;">
-          <button type="button" id="btnHymtPull" class="btn-secondary" style="padding:6px 12px;font-size:14px;" onclick="pullHymt()">⬇ Download Hy-MT3 (about 1.35 GB)</button>
-          <button type="button" class="btn-secondary" style="padding:6px 12px;font-size:14px;margin-left:6px;" onclick="refreshHymt()">↻ Check again</button>
-        </div>
-        <div id="hymtProg" style="display:none;margin-top:8px;"><div class="progress-bar-wrap"><div class="progress-bar" id="hymtBar"></div></div></div>
+  <!-- 2. The engine -->
+  <section class="card">
+    <h2><span class="num">2</span>Translate with</h2>
+    <div class="seg" id="engineSeg">
+      <button data-engine="gemini" onclick="setEngine('gemini')"><b>Google Gemini</b><span>Best quality and speed · your Gemini key</span></button>
+      <button data-engine="openai" onclick="setEngine('openai')"><b>OpenRouter / other</b><span>DeepSeek, Claude, GPT … · any OpenAI-compatible service</span></button>
+      <button data-engine="hymt" onclick="setEngine('hymt')"><b>Offline · Hy-MT3</b><span>Free, on this Mac, rough draft quality</span></button>
+    </div>
+    <div class="grid2">
+      <div>
+        <label for="model">Model</label>
+        <input type="text" id="model" list="modelList" autocomplete="off" />
+        <datalist id="modelList"></datalist>
       </div>
-
-      <div style="margin-top:10px;">
-        <label for="targetLanguage">Target Language (ဘာသာပြန်မည့် ဘာသာစကား)</label>
-        <select id="targetLanguage">
-          <option value="my">🇲🇲 Myanmar (မြန်မာ)</option>
-          <option value="hi">🇮🇳 Hindi (हिन्दी)</option>
+      <div>
+        <label for="target">Translate into</label>
+        <select id="target">
+          <option value="my">🇲🇲 Myanmar (Burmese)</option><option value="hi">🇮🇳 Hindi</option><option value="th">🇹🇭 Thai</option>
+          <option value="zh">🇨🇳 Chinese (Simplified)</option><option value="vi">🇻🇳 Vietnamese</option><option value="ja">🇯🇵 Japanese</option>
+          <option value="ko">🇰🇷 Korean</option><option value="en">🇬🇧 English</option>
         </select>
       </div>
+    </div>
+    <div id="keyRow">
+      <label for="apiKey" id="keyLabel">API key</label>
+      <input type="password" id="apiKey" autocomplete="off" />
+      <p class="hint">Kept only in this browser on your Mac and sent only to the service you chose.</p>
+    </div>
+    <div id="baseRow" style="display:none">
+      <label for="baseUrl">Service address</label>
+      <input type="text" id="baseUrl" placeholder="https://openrouter.ai/api/v1" />
+    </div>
+    <div id="hymtRow" style="display:none" class="status">
+      <span class="dot" id="hymtDot"></span><b>Hy-MT3:</b> <span id="hymtMsg">checking…</span>
+      <button class="btn small" id="hymtPull" style="display:none;margin-left:8px" onclick="pullHymt()">Download (1.35 GB)</button>
+    </div>
+  </section>
 
-      <div style="margin-top:10px;">
-        <label for="proofModelName">Selective Proofread Model (Polishing Flagged Paragraphs)</label>
-        <select id="proofModelName">
-          <option value="google/gemini-2.5-pro">Google: Gemini 2.5 Pro (Recommended)</option>
-          <option value="anthropic/claude-3.7-sonnet">Anthropic: Claude 3.7 Sonnet</option>
-          <option value="openai/gpt-4o">OpenAI: GPT-4o</option>
-        </select>
+  <!-- 3. Options -->
+  <section class="card">
+    <h2><span class="num">3</span>Choose what you get</h2>
+    <div class="checks">
+      <label class="check"><input type="checkbox" id="optStudy" />
+        <span>Also make a study edition<small>English + Myanmar: each paragraph followed by its translation, for teaching.</small></span></label>
+      <label class="check"><input type="checkbox" id="optMemory" checked />
+        <span>Book memory<small>Learns the book's key terms first and uses them the same way in every chapter.</small></span></label>
+      <label class="check"><input type="checkbox" id="optTerms" checked />
+        <span>Keep English terms in brackets<small>e.g. နှလုံးကြွက်သားသေဆုံးခြင်း (myocardial infarction)</small></span></label>
+      <label class="check"><input type="checkbox" id="optFormal" checked />
+        <span>Formal written Burmese<small>One consistent textbook style (…သည်), not spoken style.</small></span></label>
+      <label class="check"><input type="checkbox" id="optRefs" checked />
+        <span>Leave References and Index in English<small>Saves time and keeps citations exact.</small></span></label>
+      <label class="check"><input type="checkbox" id="optTables" />
+        <span>Translate tables too<small>Off: tables stay in English, exactly as printed.</small></span></label>
+    </div>
+    <details>
+      <summary>Your glossary and instructions</summary>
+      <label for="glossary">Glossary — one per line: <i>English term = translation</i></label>
+      <textarea id="glossary" placeholder="bone marrow = ရိုးတွင်းခြင်ဆီ&#10;flow cytometry = Flow cytometry"></textarea>
+      <p class="hint">Your glossary always wins over the book memory.</p>
+      <label for="notes">Extra instructions for the translator</label>
+      <textarea id="notes" placeholder="e.g. Keep lab reference ranges exactly as printed."></textarea>
+      <label for="proofModel">Model for “Proofread” (polishes flagged paragraphs afterwards)</label>
+      <input type="text" id="proofModel" list="modelList" placeholder="same as the translation model" />
+    </details>
+    <div class="start" style="margin-top:20px">
+      <div class="estimate" id="estimate">Add a book to see its size and an estimate.</div>
+      <button class="btn primary" id="startBtn" onclick="startTranslation()">Translate this book</button>
+    </div>
+    <div class="status" id="pipeStatus"></div>
+    <div class="bar" id="pipeBarWrap" style="display:none"><div id="pipeBar"></div></div>
+  </section>
+
+  <!-- 4. Library -->
+  <section class="card">
+    <h2><span class="num">4</span>Your translated books</h2>
+    <div id="library"><div class="empty">Nothing yet. Your books will appear here, and stay here after restarts.</div></div>
+    <div class="tools">
+      <button class="btn small" onclick="clearSaved()" title="Forget saved paragraphs and learnt terms, so books translate afresh">Clear saved progress</button>
+      <button class="btn small" onclick="restartServer()">Restart translator</button>
+    </div>
+  </section>
+
+  <p class="note">Machine translation can change clinical meaning. Have critical passages — doses, contraindications, warnings — checked by a qualified reader.</p>
+</div>
+
+  <div id="qaModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.65);z-index:9999;align-items:center;justify-content:center;padding:16px;">
+    <div style="background:#fff;width:100%;max-width:780px;max-height:85vh;border-radius:12px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,0.3);">
+      <div style="padding:14px 18px;background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:space-between;">
+        <strong>📊 Quality check — page by page</strong>
+        <button type="button" onclick="document.getElementById('qaModal').style.display='none'" style="background:#334155;color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;">✕ Close</button>
       </div>
+      <div id="qaSummary" style="padding:12px 18px;background:#f8fafc;border-bottom:1px solid #e2e8f0;font-size:14px;"></div>
+      <div id="qaBody" style="flex:1;overflow-y:auto;padding:10px 18px;"></div>
+    </div>
+  </div>
 
-      <div id="baseUrlWrap" style="display:none;">
-        <label for="baseUrl">Custom Base URL (OpenAI-compatible)</label>
-        <input type="text" id="baseUrl" placeholder="https://api.openai.com/v1" />
+  <div id="edModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.65);z-index:9999;align-items:center;justify-content:center;padding:16px;">
+    <div style="background:#fff;width:100%;max-width:900px;max-height:90vh;border-radius:12px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,0.3);">
+      <div style="padding:14px 18px;background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <strong>✏️ EPUB Chapter Editor</strong>
+        <select id="edChapterSelect" onchange="loadEditorChapter(this.value)" style="flex:1;max-width:420px;padding:6px 10px;border-radius:6px;border:none;"></select>
+        <button type="button" onclick="closeEditor()" style="background:#334155;color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;">✕ Close</button>
       </div>
-
-      <label for="apiKey">API Key</label>
-      <input type="password" id="apiKey" placeholder="AIza... or sk-..." />
-
-      <div class="checkbox-row">
-        <input type="checkbox" id="bilingualTerms" checked />
-        <label for="bilingualTerms">Keep English Medical Terms in Parentheses — e.g. နှလုံးကြွက်သားပုပ်ခြင်း (Myocardial Infarction)</label>
-      </div>
-
-      <div class="checkbox-row">
-        <input type="checkbox" id="skipReferences" checked />
-        <label for="skipReferences">Skip References / Bibliography / Index sections (ဘာသာပြန်စရာမလိုသော Reference များကို ကျော်မည်)</label>
-      </div>
-
-      <label for="customNotes">Custom Glossary / Translation Instructions (Optional)</label>
-      <textarea id="customNotes" rows="2" placeholder="e.g. Keep all drug names and lab reference ranges in English."></textarea>
-
-      <label for="selectedChapters">Selected Chapters (Optional — e.g. 0,1,2 or leave empty for all)</label>
-      <input type="text" id="selectedChapters" placeholder="Leave empty to translate all chapters" />
-
-      <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
-        <button id="btnStep2" onclick="startStep2()">Translate EPUB to Myanmar</button>
-        <button id="btnFixAi" style="background:#475569;" onclick="startFixAi()">Fix with AI (XHTML Repair)</button>
-        <button type="button" style="background:#0f766e;" onclick="saveSettings(true)">Save Settings</button>
-        <button type="button" style="background:#b45309;margin-left:8px;" onclick="clearCheckpoints()">🗑️ Clear Checkpoints</button>
-        <button type="button" style="background:#475569;margin-left:8px;" onclick="restartServer()">🔄 Restart App</button>
-      </div>
-
-      <div class="progress-box" id="prog2">
-        <div class="status-text" id="msg2">Starting...</div>
-        <div class="progress-bar-wrap"><div class="progress-bar" id="bar2"></div></div>
-        <div id="res2"></div>
+      <div id="edVisual" contenteditable="true" style="flex:1;min-height:350px;overflow-y:auto;padding:20px;line-height:1.7;font-size:15px;outline:none;background:#f8fafc;"></div>
+      <div style="padding:12px 18px;background:#f1f5f9;border-top:1px solid #cbd5e1;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <span id="edStatus" style="font-size:13px;color:#334155;"></span>
+        <div style="display:flex;gap:10px;">
+          <button type="button" onclick="saveEditorChapter()" style="background:#0d9488;color:#fff;border:none;padding:8px 16px;border-radius:8px;font-weight:600;cursor:pointer;">💾 Save Chapter</button>
+          <a id="edDownloadLink" href="#" style="background:#0284c7;color:#fff;text-decoration:none;padding:8px 16px;border-radius:8px;font-weight:600;">⬇ Download EPUB</a>
+        </div>
       </div>
     </div>
+  </div>
+  <div id="cropModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.75);z-index:9999;align-items:center;justify-content:center;padding:16px;">
+    <div style="background:#fff;width:100%;max-width:860px;max-height:92vh;border-radius:12px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,0.35);">
+      <div style="padding:12px 18px;background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <strong>✂️ Figure Cropper</strong>
+        <select id="cropFigSelect" onchange="loadCropPage()" style="flex:1;max-width:280px;padding:6px 10px;border-radius:6px;border:none;"></select>
+        <div style="display:flex;gap:4px;">
+          <button type="button" onclick="zoomCrop(0.8)" style="background:#334155;color:#fff;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;">🔍-</button>
+          <button type="button" onclick="zoomCrop(1.25)" style="background:#334155;color:#fff;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;">🔍+</button>
+          <button type="button" onclick="zoomCrop(0)" style="background:#334155;color:#fff;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;">100%</button>
+        </div>
+        <button type="button" onclick="document.getElementById('cropModal').style.display='none'" style="background:#334155;color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;">✕ Close</button>
+      </div>
+      <div style="flex:1;overflow:auto;padding:12px;background:#e2e8f0;text-align:center;">
+        <canvas id="cropCanvas" style="cursor:crosshair;border:1px solid #94a3b8;background:#fff;"></canvas>
+      </div>
+      <div style="padding:12px 18px;background:#f1f5f9;border-top:1px solid #cbd5e1;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <span id="cropStatus" style="font-size:13px;color:#334155;">Click and drag on the page to select the exact figure area.</span>
+        <div style="display:flex;gap:8px;">
+          <button type="button" onclick="applyFigureCrop(false)" style="background:#d97706;color:#fff;border:none;padding:8px 14px;border-radius:8px;font-weight:600;cursor:pointer;">✂️ Apply Crop & Save</button>
+          <button type="button" onclick="applyFigureCrop(true)" style="background:#0d9488;color:#fff;border:none;padding:8px 14px;border-radius:8px;font-weight:600;cursor:pointer;">➕ Add as New Figure</button>
+        </div>
+      </div>
     </div>
   </div>
 
   <script>
-    let step1JobId = "";
+    const $ = (id) => document.getElementById(id);
+    const ENGINES = {
+      gemini: { models: ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"], model: "gemini-3.8-flash",
+                key: "Gemini API key (starts with AIza…)" },
+      openai: { models: ["deepseek/deepseek-chat", "google/gemini-2.5-flash", "xiaomi/mimo-v2.6-flash-mopd",
+                         "upstage/solar-pro-4-contributor"], model: "deepseek/deepseek-chat", key: "API key (OpenRouter: sk-or-…)",
+                base: "https://openrouter.ai/api/v1" },
+      hymt:   { models: ["hy-mt3:1.8b"], model: "hy-mt3:1.8b" },
+    };
+    let book = null;            // {kind:'file'|'path', file, name, size, ext}
+    let engine = "gemini";
+    let cfg = {};
+    let pollTimer = null, libRunning = false;
+    const proofJobs = {};       // translation job id -> proofread job id
 
-    function saveSettings(showAlert = false) {
-      const cfg = {
-        provider: document.getElementById("provider").value,
-        modelName: document.getElementById("modelName").value,
-        proofModelName: document.getElementById("proofModelName").value,
-        targetLanguage: document.getElementById("targetLanguage").value,
-        baseUrl: document.getElementById("baseUrl").value,
-        apiKey: document.getElementById("apiKey").value,
-        bilingualTerms: document.getElementById("bilingualTerms").checked,
-        skipReferences: document.getElementById("skipReferences").checked,
-        customNotes: document.getElementById("customNotes").value,
-      };
-      localStorage.setItem("med_epub_settings", JSON.stringify(cfg));
-      if (showAlert) alert("Settings saved!");
+    // ------------------------------------------------------------ settings (this browser only)
+    function loadCfg() {
+      try { cfg = JSON.parse(localStorage.getItem("mte3") || "{}"); } catch (e) { cfg = {}; }
+      if (!cfg.keys) {
+        try {   // bring over the key saved by the previous version of the app
+          const old = JSON.parse(localStorage.getItem("med_epub_settings") || "{}");
+          cfg.keys = {}; cfg.models = {};
+          if (old.apiKey) cfg.keys[old.provider === "openai" ? "openai" : "gemini"] = old.apiKey;
+          if (old.baseUrl) cfg.base = old.baseUrl;
+          if (old.provider === "openai") cfg.engine = "openai";
+          if (old.customNotes) cfg.notes = old.customNotes;
+        } catch (e) { cfg.keys = {}; cfg.models = {}; }
+      }
+      cfg.models = cfg.models || {};
+      for (const [id, k] of [["optStudy", "study"], ["optMemory", "memory"], ["optTerms", "terms"], ["optFormal", "formal"],
+                             ["optRefs", "refs"], ["optTables", "tables"]])
+        if (cfg[k] !== undefined) $(id).checked = cfg[k];
+      for (const k of ["glossary", "notes", "proofModel", "target"]) if (cfg[k] !== undefined) $(k).value = cfg[k];
+      setEngine(cfg.engine || "gemini", true);
+    }
+    function saveCfg() {
+      cfg.engine = engine;
+      cfg.keys[engine] = $("apiKey").value.trim();
+      cfg.models[engine] = $("model").value.trim();
+      if (engine === "openai") cfg.base = $("baseUrl").value.trim();
+      Object.assign(cfg, { study: $("optStudy").checked, memory: $("optMemory").checked, terms: $("optTerms").checked,
+        formal: $("optFormal").checked, refs: $("optRefs").checked, tables: $("optTables").checked,
+        glossary: $("glossary").value, notes: $("notes").value, proofModel: $("proofModel").value, target: $("target").value });
+      localStorage.setItem("mte3", JSON.stringify(cfg));
+    }
+    document.addEventListener("change", (e) => { if (e.target.closest("section")) saveCfg(); });
+
+    function setEngine(name, initial) {
+      if (!initial) saveCfg();
+      engine = name;
+      document.querySelectorAll("#engineSeg button").forEach((b) => b.classList.toggle("on", b.dataset.engine === name));
+      const e = ENGINES[name];
+      $("modelList").innerHTML = e.models.map((m) => `<option value="${m}">`).join("");
+      $("model").value = cfg.models[name] || e.model;
+      $("keyRow").style.display = name === "hymt" ? "none" : "block";
+      $("keyLabel").textContent = e.key || "API key";
+      $("apiKey").value = (cfg.keys || {})[name] || "";
+      $("baseRow").style.display = name === "openai" ? "block" : "none";
+      $("baseUrl").value = cfg.base || e.base || "";
+      $("hymtRow").style.display = name === "hymt" ? "block" : "none";
+      if (name === "hymt") refreshHymt();
+      refreshEstimate();
     }
 
-    (function loadSettings() {
-      try {
-        const raw = localStorage.getItem("med_epub_settings");
-        if (!raw) return;
-        const cfg = JSON.parse(raw);
-        if (cfg.provider) document.getElementById("provider").value = cfg.provider;
-        if (cfg.modelName) document.getElementById("modelName").value = cfg.modelName;
-        if (cfg.proofModelName) document.getElementById("proofModelName").value = cfg.proofModelName;
-        if (cfg.targetLanguage) document.getElementById("targetLanguage").value = cfg.targetLanguage;
-        if (cfg.baseUrl !== undefined) document.getElementById("baseUrl").value = cfg.baseUrl;
-        if (cfg.apiKey !== undefined) document.getElementById("apiKey").value = cfg.apiKey;
-        if (cfg.bilingualTerms !== undefined) document.getElementById("bilingualTerms").checked = cfg.bilingualTerms;
-        if (cfg.skipReferences !== undefined) document.getElementById("skipReferences").checked = cfg.skipReferences;
-        if (cfg.customNotes !== undefined) document.getElementById("customNotes").value = cfg.customNotes;
-        toggleProvider();
-      } catch (e) {}
-    })();
+    // ------------------------------------------------------------ choosing a book
+    const drop = $("drop");
+    ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+    ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+    drop.addEventListener("drop", (e) => { if (e.dataTransfer.files.length) fileChosen(e.dataTransfer.files[0]); });
+    $("fileIn").addEventListener("change", (e) => { if (e.target.files.length) fileChosen(e.target.files[0]); });
 
-    let hymtReady = false;
+    function sizeText(n) { return n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB"; }
+    function fileChosen(f) {
+      const ext = f.name.split(".").pop().toLowerCase();
+      if (!["epub", "pdf", "mobi", "azw3"].includes(ext)) { alert("Please choose an EPUB, PDF, MOBI or AZW3 file."); return; }
+      book = { kind: "file", file: f, name: f.name, size: f.size, ext };
+      showChosen();
+    }
+    function pathChosen() {
+      const p = $("localPath").value.trim();
+      if (!p) return;
+      if (!p.toLowerCase().endsWith(".epub")) { alert("The path option is for EPUB files. For a PDF, drop the file above."); return; }
+      book = { kind: "path", path: p, name: p.split("/").pop(), size: 0, ext: "epub" };
+      showChosen();
+    }
+    function showChosen() {
+      $("drop").style.display = "none";
+      $("chosen").style.display = "flex";
+      $("chosenName").textContent = book.name;
+      $("chosenMeta").textContent = (book.ext.toUpperCase()) + (book.size ? " · " + sizeText(book.size) : " · on this Mac");
+      $("pdfOpts").style.display = book.ext === "epub" ? "none" : "block";
+      if (book.ext !== "epub" && !$("bookTitle").value) $("bookTitle").value = book.name.replace(/\.[^.]+$/, "");
+      refreshEstimate();
+    }
+    function clearBook() {
+      book = null; $("fileIn").value = ""; $("localPath").value = "";
+      $("chosen").style.display = "none"; $("drop").style.display = "block"; $("pdfOpts").style.display = "none";
+      $("estimate").textContent = "Add a book to see its size and an estimate.";
+    }
+
+    let estSeq = 0;
+    async function refreshEstimate() {
+      if (!book) return;
+      if (book.ext !== "epub") { $("estimate").innerHTML = "The size estimate appears after the PDF is converted."; return; }
+      const mine = ++estSeq;
+      $("estimate").textContent = "Reading the book…";
+      const fd = new FormData();
+      fd.append("model_name", $("model").value.trim());
+      fd.append("target_language", $("target").value);
+      fd.append("skip_references", $("optRefs").checked);
+      fd.append("translate_tables", $("optTables").checked);
+      if (book.kind === "file") fd.append("file", book.file); else fd.append("local_epub_path", book.path);
+      try {
+        const r = await fetch("/api/estimate", { method: "POST", body: fd });
+        const d = await r.json();
+        if (mine !== estSeq) return;
+        if (!r.ok) { $("estimate").textContent = d.detail || "Could not read this book."; return; }
+        let t = `<b>${d.paragraphs.toLocaleString()}</b> paragraphs · <b>${d.words.toLocaleString()}</b> words · ${d.chapters} chapters`;
+        if (d.minutes) t += ` · about <b>${d.minutes < 90 ? d.minutes + " min" : (d.minutes / 60).toFixed(1) + " h"}</b> (from your earlier books)`;
+        if (d.cost_usd) t += d.cost_usd[1] < 0.01 ? " · costs <b>under 1 cent</b>" : ` · roughly <b>$${d.cost_usd[0].toFixed(2)}–$${d.cost_usd[1].toFixed(2)}</b> with Gemini 3.8 Flash`;
+        $("estimate").innerHTML = t;
+      } catch (e) { if (mine === estSeq) $("estimate").textContent = ""; }
+    }
+    ["model", "target", "optRefs", "optTables"].forEach((id) => $(id).addEventListener("change", refreshEstimate));
+
+    // ------------------------------------------------------------ translating
+    function say(text, frac) {
+      $("pipeStatus").textContent = text || "";
+      $("pipeBarWrap").style.display = frac == null ? "none" : "block";
+      if (frac != null) $("pipeBar").style.width = Math.round(frac * 100) + "%";
+    }
+    async function waitJob(id, label) {
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const d = await (await fetch(`/api/jobs/${id}`)).json();
+        say(`${label}: ${d.message || d.status}`, d.total ? d.current / d.total : 0);
+        if (d.status === "completed") return d;
+        if (d.status === "failed") throw new Error(d.error || "failed");
+      }
+    }
+    function common(fd) {
+      fd.append("api_key", $("apiKey").value.trim());
+      fd.append("provider", engine);
+      fd.append("model_name", $("model").value.trim());
+      fd.append("base_url", engine === "openai" ? $("baseUrl").value.trim() : "");
+    }
+    async function startTranslation() {
+      saveCfg();
+      if (!book) { alert("Please add a book first."); return; }
+      if (engine !== "hymt" && !$("apiKey").value.trim()) { alert("Please enter your API key."); $("apiKey").focus(); return; }
+      if (!$("model").value.trim()) { alert("Please choose a model."); return; }
+      $("startBtn").disabled = true;
+      try {
+        let source = {};
+        if (book.ext !== "epub") {
+          say("Converting the " + book.ext.toUpperCase() + " into a structured EPUB…", 0);
+          const fd = new FormData();
+          fd.append("file", book.file); fd.append("title", $("bookTitle").value); fd.append("author", $("bookAuthor").value);
+          fd.append("pages_per_chapter", $("pagesPerChap").value || 15); fd.append("engine", "pymupdf");
+          const r = await fetch("/api/pdf-to-epub", { method: "POST", body: fd });
+          const d = await r.json(); if (!r.ok) throw new Error(d.detail || "conversion failed");
+          await waitJob(d.job_id, "Converting");
+          source = { source_job_id: d.job_id };
+          if ($("fixLayout").checked && engine !== "hymt") {
+            const f2 = new FormData(); common(f2); f2.append("source_job_id", d.job_id);
+            const r2 = await fetch("/api/fix-epub-xhtml", { method: "POST", body: f2 });
+            const d2 = await r2.json(); if (!r2.ok) throw new Error(d2.detail || "layout clean-up failed");
+            await waitJob(d2.job_id, "Cleaning up the layout");
+            source = { source_job_id: d2.job_id };
+          }
+        }
+        const fd = new FormData(); common(fd);
+        fd.append("target_language", $("target").value);
+        fd.append("study_edition", $("optStudy").checked); fd.append("book_memory", $("optMemory").checked);
+        fd.append("bilingual_terms", $("optTerms").checked); fd.append("formal", $("optFormal").checked);
+        fd.append("skip_references", $("optRefs").checked); fd.append("translate_tables", $("optTables").checked);
+        fd.append("glossary", $("glossary").value); fd.append("custom_notes", $("notes").value);
+        if (source.source_job_id) fd.append("source_job_id", source.source_job_id);
+        else if (book.kind === "file") fd.append("file", book.file);
+        else fd.append("local_epub_path", book.path);
+        say("Starting…", null);
+        const r = await fetch("/api/translate-epub", { method: "POST", body: fd });
+        const d = await r.json(); if (!r.ok) throw new Error(d.detail || "could not start");
+        say("Started — follow it below in “Your translated books”. You can add another book meanwhile.", null);
+        clearBook();
+        refreshLibrary();
+        $("library").scrollIntoView({ behavior: "smooth", block: "start" });
+      } catch (e) {
+        say("Stopped: " + e.message, null);
+      } finally {
+        $("startBtn").disabled = false;
+      }
+    }
+
+    // ------------------------------------------------------------ library
+    function ago(t) {
+      if (!t) return "";
+      const d = new Date(t * 1000);
+      return d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " " + d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+    }
+    function eta(s) { if (!s) return ""; return s < 90 ? ` · about ${s} s left` : s < 5400 ? ` · about ${Math.round(s / 60)} min left` : ` · about ${(s / 3600).toFixed(1)} h left`; }
+    function esc(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+    async function refreshLibrary() {
+      let data;
+      try { data = await (await fetch("/api/library")).json(); } catch (e) { return; }
+      const books = data.books || [];
+      libRunning = books.some((b) => b.status === "running");
+      if (!books.length) { $("library").innerHTML = '<div class="empty">Nothing yet. Your books will appear here, and stay here after restarts.</div>'; }
+      else $("library").innerHTML = books.map(bookCard).join("");
+      clearTimeout(pollTimer);
+      if (libRunning || Object.keys(proofJobs).length) pollTimer = setTimeout(refreshLibrary, 2000);
+    }
+    function bookCard(b) {
+      const pill = { completed: '<span class="pill ok">Translated</span>', running: '<span class="pill">Translating</span>',
+                     paused: '<span class="pill warn">Paused</span>', failed: '<span class="pill bad">Stopped</span>' }[b.status] || "";
+      const lang = { my: "Myanmar" }[b.target] || b.target;
+      let body = `<div class="top"><div class="title">${esc(b.title)}</div>${pill}</div>
+        <div class="meta">${esc(b.model)} → ${esc(lang)} · ${ago(b.created)}${b.paragraphs ? " · " + b.paragraphs.toLocaleString() + " paragraphs" : ""}${b.terms ? " · " + b.terms + " book terms" : ""}${b.seconds && b.status === "completed" ? " · " + Math.max(1, Math.round(b.seconds / 60)) + " min" : ""}</div>`;
+      if (b.status === "running") {
+        const frac = b.total ? b.current / b.total : 0;
+        body += `<div class="bar"><div style="width:${Math.round(frac * 100)}%"></div></div>
+          <div class="meta">${esc(b.message)} · ${(b.current || 0).toLocaleString()} of ${(b.total || 0).toLocaleString()}${eta(b.eta)}</div>
+          <div class="actions"><button class="btn small" onclick="pauseBook('${b.id}')">Pause</button></div>`;
+      } else if (b.status === "paused" || b.status === "failed") {
+        body += `<div class="meta" style="margin-top:6px">${esc(b.message)}</div>
+          <div class="actions"><button class="btn small" onclick="resumeBook('${b.id}','${b.provider}')">▶ Resume</button>
+          <button class="btn small" onclick="removeBook('${b.id}')">Remove</button></div>`;
+      } else {
+        const warn = b.warnings ? `<span class="pill warn" style="margin-left:6px">${b.warnings} to check</span>` : '<span class="pill ok" style="margin-left:6px">all checks passed</span>';
+        body += `<div class="actions">
+          <a class="btn small" href="/api/download/${b.id}">⬇ ${b.target === "my" ? "Myanmar" : "Translated"} EPUB</a>
+          ${b.has_study ? `<a class="btn small" href="/api/download/${b.id}?edition=study">⬇ Study edition (EN + MM)</a>` : ""}
+          <button class="btn small" onclick="openQaModal('${b.id}')">📊 Quality check</button>${warn}
+          <button class="btn small" onclick="openEditor('${b.id}')">✏️ Edit chapters</button>
+          ${b.has_pdf ? `<button class="btn small" onclick="openCropModal('${b.id}')">✂️ Fix figures</button>` : ""}
+          <button class="btn small" onclick="runSelectiveProofread('${b.id}')">✨ Proofread</button>
+          <button class="btn small" onclick="removeBook('${b.id}')" title="Remove from this list (files stay on your Mac)">Remove</button></div>`;
+        const p = proofJobs[b.id];
+        if (p) body += `<div class="meta" style="margin-top:8px">${p.html}</div>`;
+      }
+      return `<div class="book">${body}</div>`;
+    }
+    async function pauseBook(id) { await fetch(`/api/jobs/${id}/pause`, { method: "POST" }); refreshLibrary(); }
+    async function resumeBook(id, provider) {
+      const fd = new FormData();
+      fd.append("api_key", ((cfg.keys || {})[provider] || (provider === engine ? $("apiKey").value : "") || "").trim());
+      const r = await fetch(`/api/jobs/${id}/resume`, { method: "POST", body: fd });
+      if (!r.ok) alert((await r.json()).detail || "Could not resume.");
+      refreshLibrary();
+    }
+    async function removeBook(id) {
+      if (!confirm("Remove this book from the list? The files stay in the translator's folder on your Mac.")) return;
+      await fetch(`/api/library/${id}/remove`, { method: "POST" });
+      refreshLibrary();
+    }
+    async function runSelectiveProofread(id) {
+      saveCfg();
+      const fd = new FormData();
+      fd.append("job_id", id);
+      fd.append("api_key", $("apiKey").value.trim());
+      fd.append("model_name", $("proofModel").value.trim() || $("model").value.trim());
+      fd.append("provider", engine === "hymt" ? "gemini" : engine);
+      fd.append("base_url", engine === "openai" ? $("baseUrl").value.trim() : "");
+      const r = await fetch("/api/selective-proofread", { method: "POST", body: fd });
+      const d = await r.json();
+      if (!r.ok) { alert(d.detail || "Could not start the proofread."); return; }
+      proofJobs[id] = { job: d.job_id, html: "✨ Proofreading flagged paragraphs…" };
+      watchProof(id);
+    }
+    async function watchProof(id) {
+      const p = proofJobs[id];
+      const d = await (await fetch(`/api/jobs/${p.job}`)).json();
+      if (d.status === "completed") p.html = `✨ Proofread copy ready: <a href="/api/download/${p.job}">⬇ ${esc(d.output_file)}</a>`;
+      else if (d.status === "failed") p.html = "✨ Proofread stopped: " + esc(d.error);
+      else { p.html = "✨ " + esc(d.message); setTimeout(() => watchProof(id), 2000); }
+      refreshLibrary();
+      if (d.status !== "running") setTimeout(() => { delete proofJobs[id]; }, 600000);
+    }
+    async function clearSaved() {
+      if (!confirm("Forget all saved paragraph translations and learnt book terms? Books will be translated from the start next time. Finished books are not affected.")) return;
+      const d = await (await fetch("/api/clear-checkpoints", { method: "POST" })).json();
+      alert(`Cleared ${d.removed} saved file(s).`);
+    }
+    async function restartServer() {
+      if (libRunning && !confirm("A translation is running; restarting pauses it (you can resume). Restart now?")) return;
+      await fetch("/api/restart-server", { method: "POST" }).catch(() => {});
+      setTimeout(() => location.reload(), 4000);
+    }
+
+    // ------------------------------------------------------------ offline Hy-MT3
     async function refreshHymt() {
-      const box = document.getElementById("hymtBox");
-      const isOffline = document.getElementById("modelName").value === "hy-mt3:1.8b";
-      box.style.display = isOffline ? "block" : "none";
-      if (!isOffline) return;
-      const dot = document.getElementById("hymtDot"), msg = document.getElementById("hymtMsg");
-      const actions = document.getElementById("hymtActions"), pullBtn = document.getElementById("btnHymtPull");
-      msg.textContent = "Checking...";
       try {
         const st = await (await fetch("/api/hymt/status")).json();
-        hymtReady = !!st.model;
-        msg.textContent = st.message;
-        dot.style.background = st.model ? "var(--success)" : (st.ollama_running ? "#f59e0b" : "var(--error)");
-        actions.style.display = st.model ? "none" : "block";
-        pullBtn.style.display = (st.ollama_running && !st.model) ? "inline-block" : "none";
-      } catch (e) { msg.textContent = "Could not check: " + e; }
+        $("hymtMsg").textContent = st.message;
+        $("hymtDot").style.background = st.model ? "var(--ok)" : st.ollama_running ? "var(--warn)" : "var(--bad)";
+        $("hymtPull").style.display = st.ollama_running && !st.model ? "inline-block" : "none";
+      } catch (e) { $("hymtMsg").textContent = "could not check"; }
     }
-
     async function pullHymt() {
-      const btn = document.getElementById("btnHymtPull");
-      btn.disabled = true;
-      document.getElementById("hymtProg").style.display = "block";
-      const r = await fetch("/api/hymt/pull", { method: "POST" });
-      const { job_id } = await r.json();
-      const timer = setInterval(async () => {
-        const d = await (await fetch(`/api/jobs/${job_id}`)).json();
-        document.getElementById("hymtBar").style.width = (d.current || 0) + "%";
-        document.getElementById("hymtMsg").textContent = d.message;
-        if (d.status !== "running") {
-          clearInterval(timer); btn.disabled = false;
-          if (d.status === "completed") { document.getElementById("hymtProg").style.display = "none"; refreshHymt(); }
-        }
-      }, 1000);
-    }
-    window.addEventListener("load", refreshHymt);
-
-    function toggleProvider() {
-      const p = document.getElementById("provider").value;
-      document.getElementById("baseUrlWrap").style.display = p === "openai" ? "block" : "none";
+      $("hymtPull").disabled = true;
+      const { job_id } = await (await fetch("/api/hymt/pull", { method: "POST" })).json();
+      try { await waitJob(job_id, "Hy-MT3"); } catch (e) { alert(e.message); }
+      $("hymtPull").disabled = false; say("", null); refreshHymt();
     }
 
-    function setMode(mode) {
-      const step1 = document.getElementById("step1Card");
-      const grid = document.getElementById("pipelineGrid");
-      const tabP = document.getElementById("tabPipeline");
-      const tabD = document.getElementById("tabDirect");
-      if (mode === "direct") {
-        step1.style.display = "none";
-        grid.classList.add("direct-mode");
-        tabD.classList.add("active");
-        tabP.classList.remove("active");
-      } else {
-        step1.style.display = "block";
-        grid.classList.remove("direct-mode");
-        tabP.classList.add("active");
-        tabD.classList.remove("active");
-      }
-    }
-
-    async function pollJob(jobId, barId, msgId, resId, btnId, onComplete) {
-      const btn = document.getElementById(btnId);
-      const timer = setInterval(async () => {
-        try {
-          const r = await fetch(`/api/jobs/${jobId}`);
-          const data = await r.json();
-          const pct = data.total > 0 ? Math.round((data.current / data.total) * 100) : 0;
-          document.getElementById(barId).style.width = pct + "%";
-          document.getElementById(msgId).textContent = data.message || data.status;
-
-          if (data.status === "completed") {
-            clearInterval(timer);
-            btn.disabled = false;
-            document.getElementById(barId).style.width = "100%";
-            document.getElementById(resId).innerHTML =
-              `<a class="download-link" href="/api/download/${jobId}">⬇ Download ${data.output_file}</a>` +
-              `<button type="button" class="btn-secondary" style="margin-left:10px;padding:6px 12px;font-size:13px;" onclick="openEditor('${jobId}', '${data.output_file}')">✏️ Edit Chapters</button>` +
-              `<button type="button" id="btnProof" class="btn-secondary" style="margin-left:8px;padding:6px 12px;font-size:13px;background:#7c3aed;color:#fff;border:none;" onclick="runSelectiveProofread('${jobId}')">✨ Selective Proofread</button>` +
-              `<button type="button" class="btn-secondary" style="margin-left:8px;padding:6px 12px;font-size:13px;background:#0284c7;color:#fff;border:none;" onclick="openQaModal('${jobId}')">📊 QA Check</button>` +
-              `<button type="button" class="btn-secondary" style="margin-left:8px;padding:6px 12px;font-size:13px;background:#d97706;color:#fff;border:none;" onclick="openCropModal('${jobId}')">✂️ Crop Figures</button>`;
-            if (onComplete) onComplete(jobId);
-          } else if (data.status === "failed") {
-            clearInterval(timer);
-            btn.disabled = false;
-            document.getElementById(resId).innerHTML =
-              `<div class="error-text">${data.error || "Failed"}</div>`;
-          }
-        } catch (err) {
-          clearInterval(timer);
-          btn.disabled = false;
-          document.getElementById(resId).innerHTML = `<div class="error-text">${err}</div>`;
-        }
-      }, 1000);
-    }
-
-    async function startStep1() {
-      const fileInput = document.getElementById("pdfFile");
-      if (!fileInput.files.length) {
-        alert("Please select a PDF file first.");
-        return;
-      }
-      const fd = new FormData();
-      fd.append("file", fileInput.files[0]);
-      fd.append("title", document.getElementById("bookTitle").value);
-      fd.append("author", document.getElementById("bookAuthor").value);
-      fd.append("engine", document.getElementById("pdfEngine").value);
-      fd.append("pages_per_chapter", document.getElementById("pagesPerChap").value);
-
-      document.getElementById("btnStep1").disabled = true;
-      document.getElementById("prog1").style.display = "block";
-      document.getElementById("res1").innerHTML = "";
-
-      const res = await fetch("/api/pdf-to-epub", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.detail || "Error starting Step 1");
-        document.getElementById("btnStep1").disabled = false;
-        return;
-      }
-      pollJob(data.job_id, "bar1", "msg1", "res1", "btnStep1", (id) => {
-        step1JobId = id;
-      });
-    }
-
-    async function startStep2() {
-      const apiKey = document.getElementById("apiKey").value.trim();
-      const modelSel = document.getElementById("modelName").value;
-      const isOffline = (modelSel === "hy-mt3:1.8b");
-      if (!apiKey && !isOffline) {
-        alert("Please enter your API Key.");
-        return;
-      }
-      const epubInput = document.getElementById("epubFile");
-      const localPath = document.getElementById("localEpubPath").value.trim();
-      if (!epubInput.files.length && !localPath && !step1JobId) {
-        alert("Please upload an EPUB file, enter a Local EPUB Path, or complete Step 1 first.");
-        return;
-      }
-
-      const fd = new FormData();
-      if (localPath && !epubInput.files.length) {
-        fd.append("local_epub_path", localPath);
-      }
-      fd.append("api_key", isOffline ? "" : apiKey);
-      fd.append("provider", document.getElementById("provider").value);
-      fd.append("base_url", document.getElementById("baseUrl").value);
-      fd.append("model_name", document.getElementById("modelName").value);
-      fd.append("bilingual_terms", document.getElementById("bilingualTerms").checked);
-      fd.append("skip_references", document.getElementById("skipReferences").checked);
-      fd.append("selected_chapters", document.getElementById("selectedChapters").value);
-      fd.append("custom_notes", document.getElementById("customNotes").value);
-      fd.append("target_language", document.getElementById("targetLanguage").value);
-      if (epubInput.files.length) {
-        fd.append("file", epubInput.files[0]);
-      } else {
-        fd.append("source_job_id", step1JobId);
-      }
-
-      document.getElementById("btnStep2").disabled = true;
-      document.getElementById("prog2").style.display = "block";
-      document.getElementById("res2").innerHTML = "";
-
-      const res = await fetch("/api/translate-epub", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.detail || "Error starting Step 2");
-        document.getElementById("btnStep2").disabled = false;
-        return;
-      }
-      pollJob(data.job_id, "bar2", "msg2", "res2", "btnStep2");
-    }
-
-    async function startFixAi() {
-      const apiKey = document.getElementById("apiKey").value.trim();
-      const isOffline = (document.getElementById("modelName").value === "hy-mt3:1.8b");
-      if (isOffline) { alert("Fix XHTML with AI needs an online model (Gemini etc.). Hy-MT3 is for translation only — please pick another model for this step."); return; }
-      if (!apiKey) { alert("Please enter your API Key."); return; }
-      const epubInput = document.getElementById("epubFile");
-      if (!epubInput.files.length && !step1JobId) {
-        alert("Please upload an EPUB file or complete Step 1 first.");
-        return;
-      }
-      const fd = new FormData();
-      fd.append("api_key", isOffline ? "" : apiKey);
-      fd.append("provider", document.getElementById("provider").value);
-      fd.append("base_url", document.getElementById("baseUrl").value);
-      fd.append("model_name", document.getElementById("modelName").value);
-      if (epubInput.files.length) fd.append("file", epubInput.files[0]);
-      else fd.append("source_job_id", step1JobId);
-
-      document.getElementById("btnFixAi").disabled = true;
-      document.getElementById("prog2").style.display = "block";
-      document.getElementById("res2").innerHTML = "";
-      const res = await fetch("/api/fix-epub-xhtml", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.detail || "Error starting Fix with AI");
-        document.getElementById("btnFixAi").disabled = false;
-        return;
-      }
-      pollJob(data.job_id, "bar2", "msg2", "res2", "btnFixAi", (id) => { step1JobId = id; });
-    }
-
+    // ------------------------------------------------------------ editor, quality check, figure cropper
     let edJobId = null;
     async function openEditor(jobId, filename) {
       edJobId = jobId;
@@ -629,48 +625,6 @@
       document.getElementById("edModal").style.display = "none";
     }
 
-    async function runSelectiveProofread(srcJobId) {
-      const btn = document.getElementById("btnProof");
-      if (btn) btn.disabled = true;
-      const fd = new FormData();
-      fd.append("job_id", srcJobId);
-      fd.append("api_key", document.getElementById("apiKey").value);
-      fd.append("model_name", document.getElementById("proofModelName").value);
-      fd.append("provider", document.getElementById("provider").value);
-      fd.append("base_url", document.getElementById("baseUrl").value);
-      document.getElementById("msg2").textContent = "Starting Selective Proofread...";
-      document.getElementById("bar2").style.width = "10%";
-      const res = await fetch("/api/selective-proofread", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.detail || "Error starting Selective Proofread");
-        if (btn) btn.disabled = false;
-        return;
-      }
-      pollJob(data.job_id, "bar2", "msg2", "res2", "btnTranslate", null);
-    }
-
-    async function clearCheckpoints() {
-      if (!confirm("Clear all saved translation checkpoints? Next translation will start fresh.")) return;
-      const res = await fetch("/api/clear-checkpoints", { method: "POST" });
-      const data = await res.json();
-      alert(`Cleared ${data.removed || 0} checkpoint file(s).`);
-    }
-
-    async function restartServer() {
-      if (!confirm("Restart the backend server now?")) return;
-      await fetch("/api/restart-server", { method: "POST" });
-      const checkReady = setInterval(async () => {
-        try {
-          const r = await fetch("/");
-          if (r.ok) {
-            clearInterval(checkReady);
-            location.reload();
-          }
-        } catch (e) {}
-      }, 600);
-    }
-
     async function openQaModal(jobId) {
       document.getElementById("qaModal").style.display = "flex";
       document.getElementById("qaSummary").textContent = "Running page-by-page QA check...";
@@ -678,7 +632,7 @@
       const res = await fetch(`/api/jobs/${jobId}/qa`);
       const data = await res.json();
       document.getElementById("qaSummary").innerHTML =
-        `Chapters/Pages: <b>${data.total_chapters}</b> &nbsp;|&nbsp; Paragraphs: <b>${data.total_paragraphs}</b> &nbsp;|&nbsp; Images: <b>${data.total_images}</b> &nbsp;|&nbsp; Empty/Flagged: <b>${data.flagged}</b>`;
+        `Pages: <b>${data.total_chapters}</b> &nbsp;|&nbsp; Paragraphs: <b>${data.total_paragraphs}</b> &nbsp;|&nbsp; Still in English: <b>${data.english_paragraphs || 0}</b> &nbsp;|&nbsp; Images: <b>${data.total_images}</b> &nbsp;|&nbsp; Pages to check: <b>${data.flagged}</b>`;
       const rows = (data.pages || []).map(p =>
         `<tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:6px 10px;">${p.idx}</td><td style="padding:6px 10px;">${p.name}</td><td style="padding:6px 10px;">${p.paragraphs}</td><td style="padding:6px 10px;">${p.images}</td><td style="padding:6px 10px;">${p.status === "OK" ? "✅ OK" : "⚠️ " + p.status}</td></tr>`
       ).join("");
@@ -766,59 +720,9 @@
         ? (asNew ? `✅ Added new figure after ${f.name}!` : `✅ Cropped & saved ${f.name}!`)
         : "❌ Crop failed.";
     }
+
+    loadCfg();
+    refreshLibrary();
   </script>
-
-  <div id="qaModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.65);z-index:9999;align-items:center;justify-content:center;padding:16px;">
-    <div style="background:#fff;width:100%;max-width:780px;max-height:85vh;border-radius:12px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,0.3);">
-      <div style="padding:14px 18px;background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:space-between;">
-        <strong>📊 Page-by-Page QA Completeness Report</strong>
-        <button type="button" onclick="document.getElementById('qaModal').style.display='none'" style="background:#334155;color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;">✕ Close</button>
-      </div>
-      <div id="qaSummary" style="padding:12px 18px;background:#f8fafc;border-bottom:1px solid #e2e8f0;font-size:14px;"></div>
-      <div id="qaBody" style="flex:1;overflow-y:auto;padding:10px 18px;"></div>
-    </div>
-  </div>
-
-  <div id="edModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.65);z-index:9999;align-items:center;justify-content:center;padding:16px;">
-    <div style="background:#fff;width:100%;max-width:900px;max-height:90vh;border-radius:12px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,0.3);">
-      <div style="padding:14px 18px;background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-        <strong>✏️ EPUB Chapter Editor</strong>
-        <select id="edChapterSelect" onchange="loadEditorChapter(this.value)" style="flex:1;max-width:420px;padding:6px 10px;border-radius:6px;border:none;"></select>
-        <button type="button" onclick="closeEditor()" style="background:#334155;color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;">✕ Close</button>
-      </div>
-      <div id="edVisual" contenteditable="true" style="flex:1;min-height:350px;overflow-y:auto;padding:20px;line-height:1.7;font-size:15px;outline:none;background:#f8fafc;"></div>
-      <div style="padding:12px 18px;background:#f1f5f9;border-top:1px solid #cbd5e1;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-        <span id="edStatus" style="font-size:13px;color:#334155;"></span>
-        <div style="display:flex;gap:10px;">
-          <button type="button" onclick="saveEditorChapter()" style="background:#0d9488;color:#fff;border:none;padding:8px 16px;border-radius:8px;font-weight:600;cursor:pointer;">💾 Save Chapter</button>
-          <a id="edDownloadLink" href="#" style="background:#0284c7;color:#fff;text-decoration:none;padding:8px 16px;border-radius:8px;font-weight:600;">⬇ Download EPUB</a>
-        </div>
-      </div>
-    </div>
-  </div>
-  <div id="cropModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.75);z-index:9999;align-items:center;justify-content:center;padding:16px;">
-    <div style="background:#fff;width:100%;max-width:860px;max-height:92vh;border-radius:12px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,0.35);">
-      <div style="padding:12px 18px;background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-        <strong>✂️ Figure Cropper</strong>
-        <select id="cropFigSelect" onchange="loadCropPage()" style="flex:1;max-width:280px;padding:6px 10px;border-radius:6px;border:none;"></select>
-        <div style="display:flex;gap:4px;">
-          <button type="button" onclick="zoomCrop(0.8)" style="background:#334155;color:#fff;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;">🔍-</button>
-          <button type="button" onclick="zoomCrop(1.25)" style="background:#334155;color:#fff;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;">🔍+</button>
-          <button type="button" onclick="zoomCrop(0)" style="background:#334155;color:#fff;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;">100%</button>
-        </div>
-        <button type="button" onclick="document.getElementById('cropModal').style.display='none'" style="background:#334155;color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;">✕ Close</button>
-      </div>
-      <div style="flex:1;overflow:auto;padding:12px;background:#e2e8f0;text-align:center;">
-        <canvas id="cropCanvas" style="cursor:crosshair;border:1px solid #94a3b8;background:#fff;"></canvas>
-      </div>
-      <div style="padding:12px 18px;background:#f1f5f9;border-top:1px solid #cbd5e1;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-        <span id="cropStatus" style="font-size:13px;color:#334155;">Click and drag on the page to select the exact figure area.</span>
-        <div style="display:flex;gap:8px;">
-          <button type="button" onclick="applyFigureCrop(false)" style="background:#d97706;color:#fff;border:none;padding:8px 14px;border-radius:8px;font-weight:600;cursor:pointer;">✂️ Apply Crop & Save</button>
-          <button type="button" onclick="applyFigureCrop(true)" style="background:#0d9488;color:#fff;border:none;padding:8px 14px;border-radius:8px;font-weight:600;cursor:pointer;">➕ Add as New Figure</button>
-        </div>
-      </div>
-    </div>
-  </div>
 </body>
 </html>

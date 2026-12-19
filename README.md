@@ -1,25 +1,27 @@
-# 🩺📚 Medical PDF → Structured EPUB → Myanmar Translator (v1.01)
+# 🩺📚 Medical PDF → Structured EPUB → Myanmar Translator (v3)
 
 A fast, medical-friendly web application that converts complex **Medical PDF textbooks** into **structured EPUB** files and translates them into **natural, accurate Myanmar** while preserving medical terminology, tables, figures, and formatting.
 
 ---
 
-## ✨ What This Software Does
+## ✨ What This Software Does (v3)
 
-Medical textbooks often contain dense multi-column layouts, clinical tables, diagrams, and specialized terminology that standard translators break. This tool solves that with a **2-step pipeline**:
+Add a PDF, EPUB, MOBI or AZW3 → get a structured EPUB → translated into Myanmar (or 7 other languages).
 
-1. **📄 PDF → Structured EPUB**
-   - Supports **Calibre (`ebook-convert`)** for high-fidelity layout/table/image extraction, with automatic fallback to **PyMuPDF (`fitz`)**.
-   - Preserves chapter structure, images, and XHTML formatting.
-
-2. **🇲🇲 Structured EPUB → Myanmar Translation**
-   - **Single-Pass Medical Textbook Protocol**: Reconstructs fragmented PDF paragraphs/tables and translates into clear Myanmar in one pass.
-   - **Bilingual Medical Terms**: Keeps English medical terms in parentheses (e.g., `နှလုံးကြွက်သားပုပ်ခြင်း (Myocardial Infarction)`) for clinical accuracy.
-   - **Smart Section Skipping**: Automatically skips References, Bibliography, and Index sections to save time and API cost.
-   - **High-Speed Parallelism & Checkpoints**: Translates chunks concurrently (`ThreadPoolExecutor`) with automatic retries and book-level checkpoints so interrupted jobs resume without re-paying for completed chapters.
-   - **Flexible AI Providers**: Works with **Google Gemini** and any **OpenAI-compatible API** (such as **OpenRouter**).
-
----
+- **Paragraph-precise engine** (`backend/engine.py`): every innermost text block (`<p>`, `<div>`, list items, headings,
+  captions) is translated in small JSON batches, 6 batches at a time across the whole book.
+- **Checked paragraph by paragraph**: each translation must keep its exact tags and attributes, and every number
+  (doses, ranges, years — Burmese digits count) must survive. A damaged paragraph is retried alone, then kept in
+  English; nothing breaks the page. Problems are listed in the 📊 Quality check.
+- **Book memory**: before translating, the book's key terms are translated once and used identically in every
+  chapter. Your own glossary (`term = translation`) always wins.
+- **Study edition**: optional English + Myanmar EPUB, each paragraph followed by its translation, for teaching.
+- **Pause, resume, never pay twice**: finished paragraphs are saved; pause, quit or crash and it carries on.
+- **Library**: translated books stay listed after restarts, with download, quality check, chapter editor,
+  figure cropper (for PDF books) and selective proofread.
+- **Engines**: Google Gemini (e.g. `gemini-3.8-flash`), any OpenAI-compatible service such as OpenRouter,
+  or offline Tencent Hy-MT3 through Ollama.
+- Tables, References and Index stay in English by default; the reader's chapter list (TOC) is translated.
 
 ## 🛠️ Tech Stack
 

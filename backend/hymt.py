@@ -13,7 +13,7 @@ import threading
 from typing import Callable, Optional
 
 import requests
-from bs4 import BeautifulSoup, NavigableString, Tag
+from bs4 import Tag
 
 OLLAMA_URL = "http://127.0.0.1:11434"
 HYMT_PULL_NAME = "hf.co/tencent/Hy-MT3-1.8B-GGUF:Q4_K_M"
@@ -193,48 +193,3 @@ def _translatable_blocks(soup) -> list:
             continue
         blocks.append(tag)
     return blocks
-
-
-def _replace_contents(tag: Tag, new_html: str) -> None:
-    frag = BeautifulSoup(new_html, "html.parser")
-    if not frag.get_text(strip=True):
-        return
-    # If the model mangled the tags badly, fall back to plain text.
-    if len(frag.find_all(True)) > 2 * len(tag.find_all(True)) + 2:
-        frag = BeautifulSoup("", "html.parser")
-        frag.append(NavigableString(BeautifulSoup(new_html, "html.parser").get_text()))
-    tag.clear()
-    for child in list(frag.contents):
-        tag.append(child)
-
-
-def translate_html_chunk(
-    chunk_html: str,
-    target_language: str = "my",
-    bilingual_terms: bool = True,
-    custom_notes: str = "",
-    max_block_chars: int = 2500,
-) -> str:
-    soup = BeautifulSoup(chunk_html, "html.parser")
-    model = resolve_model()
-    for tag in _translatable_blocks(soup):
-        inner = tag.decode_contents().strip()
-        inner_parts = [inner]
-        if len(inner) > max_block_chars:
-            # Long paragraph: send groups of whole sentences (about 1500 characters each), not one sentence per request.
-            inner_parts, cur = [], ""
-            for sent in re.split(r"(?<=[.!?])\s+", inner):
-                if cur and len(cur) + len(sent) > 1500:
-                    inner_parts.append(cur)
-                    cur = sent
-                else:
-                    cur = (cur + " " + sent).strip()
-            if cur:
-                inner_parts.append(cur)
-        outs = []
-        for part in inner_parts:
-            if not part.strip():
-                continue
-            outs.append(_clean(ollama_chat(_build_prompt(part, target_language, bilingual_terms, custom_notes), model=model)))
-        _replace_contents(tag, " ".join(o for o in outs if o))
-    return str(soup)
