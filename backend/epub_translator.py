@@ -112,6 +112,53 @@ def _chunk_body_elements(body_soup: BeautifulSoup, max_chars: int = 6000) -> lis
     return chunks
 
 
+# ---------------------------------------------------------------- quality guards (from the v2 "MedTranslate" app)
+# Each translated chunk is checked before it goes into the book:
+#  - structure: images, tables, figures and headings must survive, and the text must not be cut short;
+#    a damaged chunk is retried once, then the English original is kept (never a broken page)
+#  - numbers: every number in the English (doses, ranges, years, figure numbers) should appear in the
+#    translation; missing ones are listed in the QA check for review
+
+_NUM_RE = re.compile(r"(?<![A-Za-z0-9])\d+(?:[.,]\d+)*(?![A-Za-z0-9])")
+_MY_DIGITS = str.maketrans("\u1040\u1041\u1042\u1043\u1044\u1045\u1046\u1047\u1048\u1049", "0123456789")
+_GUARD_TAGS = ("img", "table", "figure", "h1", "h2", "h3", "h4", "h5", "h6")
+
+
+def _visible_text(html_fragment: str) -> str:
+    return BeautifulSoup(html_fragment, "html.parser").get_text(" ", strip=True)
+
+
+def _numbers(text: str) -> list:
+    out = []
+    for tok in _NUM_RE.findall(text.translate(_MY_DIGITS)):
+        out.append(tok.replace(",", "") if re.fullmatch(r"\d{1,3}(,\d{3})+", tok) else tok)
+    return out
+
+
+def _structure_problem(src_html: str, out_html: str) -> str:
+    """'' when the translated chunk looks whole, otherwise a short reason."""
+    src = BeautifulSoup(src_html, "html.parser")
+    out = BeautifulSoup(out_html, "html.parser")
+    lost = [t for t in _GUARD_TAGS if len(out.find_all(t)) < len(src.find_all(t))]
+    if lost:
+        return "lost " + ", ".join(lost)
+    s_len = len(src.get_text(" ", strip=True))
+    o_len = len(out.get_text(" ", strip=True))
+    if s_len > 200 and o_len < 0.35 * s_len:
+        return "text cut short"
+    return ""
+
+
+def _missing_numbers(src_html: str, out_html: str) -> list:
+    from collections import Counter
+    missing = Counter(_numbers(_visible_text(src_html))) - Counter(_numbers(_visible_text(out_html)))
+    return sorted(missing.keys())
+
+
+def qa_sidecar_path(output_epub_path: str) -> str:
+    return output_epub_path + ".qa.json"
+
+
 def _strip_code_fences(text: str) -> str:
     text = text.strip()
     text = re.sub(r"```(?:html|xhtml|xml)?\s*", "", text)
@@ -309,6 +356,11 @@ def translate_epub(
 
     import threading
     ckpt_lock = threading.Lock()
+    qa_warnings: dict = {}
+
+    def _warn(chapter: str, msg: str) -> None:
+        with ckpt_lock:
+            qa_warnings.setdefault(chapter, []).append(msg)
     done_chapters = [0]
 
     def _process_chapter(idx: int, item):
@@ -343,8 +395,20 @@ def translate_epub(
         def _translate_one(c_idx: int, chunk_html: str) -> tuple[int, str]:
             if offline:
                 return c_idx, hymt.translate_html_chunk(chunk_html, target_language, bilingual_terms, custom_notes)
-            res_text = _call_llm(chunk_html, system_prompt, api_key, model_name, provider, base_url)
-            return c_idx, _strip_code_fences(res_text or chunk_html)
+            out = ""
+            problem = "empty answer"
+            for _attempt in range(2):
+                out = _strip_code_fences(_call_llm(chunk_html, system_prompt, api_key, model_name, provider, base_url) or "")
+                problem = _structure_problem(chunk_html, out) if out else "empty answer"
+                if not problem:
+                    break
+            if problem:
+                _warn(item_name, f"Part {c_idx + 1}: kept in English ({problem} in the translation, twice).")
+                return c_idx, chunk_html
+            missing = _missing_numbers(chunk_html, out)
+            if missing:
+                _warn(item_name, f"Part {c_idx + 1}: check numbers {', '.join(missing[:8])}" + (" …" if len(missing) > 8 else ""))
+            return c_idx, out
 
         max_workers = min(6, max(1, len(chunks)))
         completed_chunks = 0
@@ -412,4 +476,9 @@ def translate_epub(
 
     book.set_language(target_language)
     epub.write_epub(output_epub_path, book, {})
+    try:
+        with open(qa_sidecar_path(output_epub_path), "w", encoding="utf-8") as f:
+            json.dump(qa_warnings, f, ensure_ascii=False, indent=1)
+    except OSError:
+        pass
     return output_epub_path

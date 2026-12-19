@@ -466,13 +466,24 @@ def api_restart_server():
 
 @app.get("/api/jobs/{job_id}/qa")
 def api_job_qa(job_id: str):
+    """Page-by-page check: empty pages, paragraphs still in English, and the translator's own warnings
+    (numbers to verify, chunks kept in English because the translation came back damaged)."""
     if job_id not in jobs:
         raise HTTPException(status_code=404, detail="Job not found.")
     j = jobs[job_id]
     if j["status"] != "completed" or not os.path.exists(j["output_path"]):
         raise HTTPException(status_code=400, detail="EPUB not ready for QA.")
+    import json as _json
     from ebooklib import epub, ITEM_DOCUMENT, ITEM_IMAGE
     from bs4 import BeautifulSoup
+    from backend.epub_translator import _is_reference_section, qa_sidecar_path
+
+    warnings = {}
+    try:
+        with open(qa_sidecar_path(j["output_path"]), encoding="utf-8") as f:
+            warnings = _json.load(f)
+    except (OSError, ValueError):
+        pass
 
     book = epub.read_epub(j["output_path"])
     docs = [i for i in book.get_items() if i.get_type() == ITEM_DOCUMENT]
@@ -480,20 +491,32 @@ def api_job_qa(job_id: str):
     pages = []
     total_paras = 0
     flagged = 0
+    english_total = 0
     for idx, item in enumerate(docs):
         raw = item.get_content().decode("utf-8", errors="replace")
-        soup = BeautifulSoup(raw, "lxml")
-        paras = [p for p in soup.find_all("p") if p.get_text(strip=True)]
+        soup = BeautifulSoup(raw, "html.parser")
+        body = soup.body or soup
+        blocks = [t for t in body.find_all(hymt.BLOCK_TAGS)
+                  if not t.find(hymt.BLOCK_TAGS) and t.get_text(strip=True)]
         imgs = soup.find_all("img")
-        total_paras += len(paras)
-        status = "OK"
-        if len(paras) == 0 and len(imgs) == 0:
-            status = "Empty"
+        english = len(hymt._translatable_blocks(body))
+        total_paras += len(blocks)
+        notes = []
+        if not blocks and not imgs:
+            notes.append("Empty")
+        elif english and _is_reference_section(body):
+            notes.append("References/Index kept in English")
+        elif english:
+            english_total += english
+            notes.append(f"{english} paragraph{'s' if english != 1 else ''} still in English")
+        notes += warnings.get(item.get_name(), [])
+        status = "OK" if not notes or notes == ["References/Index kept in English"] else "; ".join(notes)
+        if status != "OK":
             flagged += 1
         pages.append({
             "idx": idx,
             "name": item.get_name(),
-            "paragraphs": len(paras),
+            "paragraphs": len(blocks),
             "images": len(imgs),
             "status": status,
         })
@@ -502,6 +525,7 @@ def api_job_qa(job_id: str):
         "total_paragraphs": total_paras,
         "total_images": total_images,
         "flagged": flagged,
+        "english_paragraphs": english_total,
         "pages": pages,
     }
 
